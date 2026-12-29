@@ -1,17 +1,23 @@
 # Sofra
 
-Mobile bill splitting for group orders in Egypt. Hosts review receipt items and prices, share expiring invites and track each person's payment in Arabic or English.
+Collect a group's food order, split the real price and track who paid. Arabic and English, built for phones.
 
-- Scan printed receipts locally or import itemized ChatGPT results.
-- Split delivery fees, tax, discounts and shared dishes using integer piastres.
-- Save each selection before opening a personal InstaPay link. The host verifies transfers manually.
+1. **Collect.** Share one link. Everyone adds dishes, notes and a backup choice.
+2. **Order** from any app using the combined list.
+3. **Price.** Add the checkout. Sofra matches it to the orders and the host approves.
+4. **Collect money.** Guests enter what they paid and it counts at once. The host can add cash, cancel a wrong entry, and return extra money or keep it as credit.
 
-## Development
+It can also split a receipt without an order round. Prices come from the checkout you paid, never from a saved menu. Prices from past orders appear only as estimates.
 
-Use Node.js 24 and npm. Run `node --test tests/*` for the calculation, import and API tests. For installation and local D1 setup see [the framework guide](FRAMEWORK.md).
+## Setup and development
 
-## Hosting
+See [docs/setup.md](docs/setup.md). Run `npm test` and `npm run lint` before you push.
 
-This is a server-backed Sites app with Cloudflare Workers and D1. GitHub Pages alone cannot run the backend. Replace the placeholder in `.openai/hosting.json` with your own Site ID, apply the migrations in order and change the review URL in `lib/receipt-tool.js` to your deployment. Host sign-in requires trusted identity headers supplied by Sites. Never accept client-provided identity headers on a standalone deployment.
+| Path | What it holds |
+|---|---|
+| `public/core.js` | All rules for orders, matching, splitting and payments. Used by the server and the browser |
+| `public/app.js` | Screens |
+| `lib/`, `worker/` | API, Google sign-in and screenshot reading |
+| `migrations/` | Database |
 
-The optional paid scanner stays disabled unless OPENAI_API_KEY and SOFRA_SCAN_HOST are configured on the server. Keep secrets out of Git. Third-party notices are in public/legal and vendor.
+Money is stored in whole piastres. Third-party notices are in `public/legal`.
