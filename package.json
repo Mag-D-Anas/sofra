@@ -8,7 +8,8 @@
     "dev": "wrangler d1 migrations apply sofra --local && wrangler dev",
     "test": "node --test \"tests/*.mjs\"",
     "lint": "eslint .",
-    "check": "wrangler deploy --dry-run"
+    "check": "wrangler deploy --dry-run",
+    "deploy": "node scripts/deploy.mjs"
   },
   "devDependencies": {
     "@eslint/js": "9.39.4",
