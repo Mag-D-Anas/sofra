@@ -43,3 +43,6 @@ yarn-error.log*
 
 # OS metadata
 .DS_Store
+
+# Written by scripts/deploy.mjs
+/wrangler.deploy.jsonc

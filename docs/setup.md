@@ -3,45 +3,33 @@
 You need a Cloudflare account and a Google account. The free Cloudflare plan is enough to start.
 Never put a key in a file in this repository. It is public.
 
-## 1. Cloudflare
+## 1. Connect Cloudflare to GitHub
 
-1. In the Cloudflare dashboard, open **Storage & databases → D1** and create a database named `sofra`. Copy its **Database ID**.
-2. Copy your **Account ID** from **Workers & Pages**.
-3. Under **My Profile → API Tokens**, create a token from the **Edit Cloudflare Workers** template and add the permission **Account → D1 → Edit**. Copy the token.
+1. In **Workers & Pages**, create an application from this repository and name it `sofra`.
+2. On the Worker, open **Settings → Build** and set the **Deploy command** to `npm run deploy`.
+3. The build token cannot use databases by default. Open **My Profile → API Tokens**, edit the token named in the build settings (such as `sofra build token`) and add **Account → D1 → Edit**.
+4. Run the newest build again. It creates the `sofra` database and its tables, then publishes the site.
 
-Your site address will be `https://sofra.<your-subdomain>.workers.dev`. Workers & Pages shows your subdomain.
+Your address is shown on the Worker, such as `https://sofra.<your-subdomain>.workers.dev`. Later changes to `main` deploy by themselves.
 
 ## 2. Google sign-in
 
 1. In the [Google Cloud console](https://console.cloud.google.com/), create a project and set up the OAuth consent screen as **External**.
 2. Create an **OAuth client ID** of type **Web application**.
 3. Add this authorised redirect URI, with your real address: `https://sofra.<your-subdomain>.workers.dev/auth/callback`
-4. Copy the client ID and client secret.
-5. While the consent screen is in testing, add every host's email as a test user, or publish it.
+4. While the consent screen is in testing, add every host's email as a test user, or publish it.
 
-## 3. GitHub
+## 3. Secrets
 
-In the repository, open **Settings → Secrets and variables → Actions**.
-
-**Variables**
+On the Worker, open **Settings → Variables and Secrets** and add these with type **Secret**. Do not put them under **Build** variables, because the running site cannot read those.
 
 | Name | Value |
 |---|---|
-| `CLOUDFLARE_ACCOUNT_ID` | Account ID from step 1 |
-| `D1_DATABASE_ID` | Database ID from step 1 |
-
-**Secrets**
-
-| Name | Value |
-|---|---|
-| `CLOUDFLARE_API_TOKEN` | Token from step 1 |
 | `GOOGLE_CLIENT_ID` | From step 2 |
 | `GOOGLE_CLIENT_SECRET` | From step 2 |
-| `SESSION_SECRET` | A random value of 32 characters or more, for example from `openssl rand -hex 32` |
+| `SESSION_SECRET` | A random value of 32 characters or more |
 | `ALLOWED_EMAILS` | Emails that may host, separated by commas |
 | `ANTHROPIC_API_KEY` | Optional. Turns on built-in screenshot reading |
-
-Then open **Actions → Test and deploy → Run workflow** on `main`. Later changes to `main` deploy by themselves.
 
 ## Reading screenshots with Claude
 
@@ -51,7 +39,7 @@ With `ANTHROPIC_API_KEY`, the host picks up to four screenshots inside Sofra and
 
 ## Changing who can host
 
-Edit the `ALLOWED_EMAILS` secret and run the workflow again. Removing an email signs that person out.
+Edit the `ALLOWED_EMAILS` secret on the Worker. Removing an email signs that person out.
 
 ## Running it on your computer
 

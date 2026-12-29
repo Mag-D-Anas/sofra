@@ -8,7 +8,9 @@
     "binding": "ASSETS",
     "run_worker_first": ["/api/*", "/auth/*"]
   },
-  // The deployment fills in the real ID from the D1_DATABASE_ID variable on GitHub.
+  // Values added in the dashboard survive each deployment.
+  "keep_vars": true,
+  // `npm run deploy` finds the real database and fills in its ID.
   "d1_databases": [
     { "binding": "DB", "database_name": "sofra", "database_id": "00000000-0000-4000-8000-000000000000" }
   ],
