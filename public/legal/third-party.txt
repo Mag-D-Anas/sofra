@@ -1,0 +1,41 @@
+Tesseract.js 6.0.1 and Tesseract.js-core 6.0.0
+https://github.com/naptha/tesseract.js
+https://github.com/naptha/tesseract.js-core
+Apache License 2.0. See tesseract-js.md, tesseract-core.txt and the two
+bundler-generated *.LICENSE.txt notices.
+
+Tesseract English and Arabic LSTM model data, sourced from
+@tesseract.js-data/eng and @tesseract.js-data/ara 1.0.0, 4.0.0_best_int
+https://github.com/naptha/tessdata
+https://github.com/tesseract-ocr/tessdata
+Apache License 2.0 for Tesseract data. The npm wrappers are MIT licensed.
+See tesseract-core.txt for the Apache License.
+
+Lucide 0.468.0, selected icons converted to inline paths, see lucide.txt.
+Bricolage Grotesque 5.3.2, DM Sans 5.3.1 and Noto Sans Arabic 5.3.1
+from Fontsource variable font packages. See the individual OFL licenses.
+
+QR Code Generator for JavaScript 2.0.4
+Copyright (c) 2009 Kazuhiko Arase
+https://github.com/kazuhikoarase/qrcode-generator
+QR Code is a registered trademark of DENSO WAVE INCORPORATED.
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
