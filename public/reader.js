@@ -156,7 +156,7 @@ const SofraReader = (() => {
     if (!chosen) throw Error('unreadable');
     const other = candidates.find((c) => c.source !== chosen.source);
     const rows = new Set();
-    const norm = (v) => v.toLowerCase().replace(/[\sـ.\-]/g, '');
+    const norm = (v) => v.toLowerCase().replace(/[\sـ.-]/g, '');
     for (const [i, it] of chosen.d.items.entries()) {
       const ch = chosen.d.checks[i],
         peer = other?.d.items[i];

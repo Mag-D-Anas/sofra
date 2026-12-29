@@ -1,5 +1,4 @@
-/* Sofra's rules are shared by the server, offline example and browser. All money is integer piastres. */
-'use strict';
+/* One set of rules for the server, the offline example and the browser. All money is integer piastres. */
 const Sofra = (() => {
   class Problem extends Error {
     constructor(code, status = 400) {
@@ -75,6 +74,10 @@ const Sofra = (() => {
     need(['equal', 'cost'].includes(raw.mode), 'fees');
     return { title, items, fees, mode: raw.mode, pay: payment(raw.pay || '') };
   }
+  const KINDS = ['cash', 'instapay', 'other'];
+  const freshId = () =>
+    Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, '0')).join('');
+  const isId = (v) => typeof v === 'string' && /^[0-9a-f]{32}$/.test(v);
   function addPerson(r, data, credential = '') {
     need(r.people.length < 100, 'crowded');
     const name = clean(data.name);
@@ -82,23 +85,167 @@ const Sofra = (() => {
     need(!r.people.some((p) => p.name.toLowerCase() === name.toLowerCase()), 'duplicate', 409);
     const id = r.next++;
     const color = Number.isInteger(data.color) && data.color >= 0 && data.color < 6 ? data.color : id % 6;
-    const p = { id, name, color, credential, counts: r.items.map(() => 0), ready: false, payment: 'due' };
+    const p = { id, name, color, credential, counts: r.items.map(() => 0), contact: '' };
     r.people.push(p);
     return p;
   }
+  function deadline(value) {
+    if (value == null) return null;
+    need(Number.isSafeInteger(value) && value > 0 && value < Date.now() + 14 * 86400000, 'deadline');
+    return value;
+  }
+  function place(raw) {
+    const title = clean(raw.title),
+      app = clean(raw.app);
+    need(title.length && title.length <= 70, 'title');
+    need(app.length <= 40, 'title');
+    return { title, app, pay: payment(raw.pay || '') };
+  }
+  const base = (code) => ({
+    code,
+    people: [],
+    orders: [],
+    payments: [],
+    links: {},
+    unmatched: [],
+    locked: false,
+    next: 0,
+    rev: 1,
+    edition: 1,
+    created: Date.now(),
+  });
+  // A bill that already has prices. Guests pick their own items.
   function create(code, data, credential) {
+    const r = { ...base(code), app: '', ...config(data), stage: 'open', closes: null };
+    addPerson(r, data, credential);
+    return r;
+  }
+  // A round collects orders first. Prices arrive later from the checkout.
+  function createRound(code, data, credential) {
     const r = {
-      code,
-      ...config(data),
-      people: [],
-      locked: false,
-      next: 0,
-      rev: 1,
-      edition: 1,
-      created: Date.now(),
+      ...base(code),
+      ...place(data),
+      items: [],
+      fees: { delivery: 0, service: 0, tax: 0, discount: 0 },
+      mode: 'equal',
+      stage: 'order',
+      closes: deadline(data.closes),
     };
     addPerson(r, data, credential);
     return r;
+  }
+  const closed = (r, now = Date.now()) => r.stage !== 'order' || (r.closes !== null && r.closes <= now);
+  function orderLine(d) {
+    const name = clean(d.name),
+      note = clean(d.note),
+      backup = clean(d.backup);
+    need(name.length && name.length <= 90, 'dish');
+    need(Number.isInteger(d.qty) && d.qty >= 1 && d.qty <= 99, 'dish');
+    need(note.length <= 140 && backup.length <= 90, 'dish');
+    return { name, qty: d.qty, note, backup };
+  }
+  // Names typed by people and names printed by apps rarely agree exactly.
+  function nameKey(raw) {
+    const full = digits(clean(raw))
+      .toLowerCase()
+      .replace(/[\u064b-\u0652\u0640]/g, '')
+      .replace(/[أإآ]/g, 'ا')
+      .replace(/ى/g, 'ي')
+      .replace(/ة/g, 'ه')
+      .replace(/ؤ/g, 'و')
+      .replace(/ئ/g, 'ي')
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .trim();
+    const short = full
+      .replace(/(^| )(?:ساندوتش|ساندويتش|سندوتش|سندويتش|sandwich|sandwiches)(?= |$)/g, ' ')
+      .replace(/ +/g, ' ')
+      .trim();
+    return short || full;
+  }
+  function likeness(a, b) {
+    if (!a || !b) return 0;
+    if (a === b) return 1;
+    const x = a.split(' '),
+      y = b.split(' ');
+    const [few, many] = x.length <= y.length ? [x, y] : [y, x];
+    if (few.every((w) => many.includes(w))) return 0.65 + (0.3 * few.length) / many.length;
+    const pairs = (s) => {
+      const t = s.replace(/ /g, '');
+      return Array.from({ length: Math.max(0, t.length - 1) }, (_, i) => t.slice(i, i + 2));
+    };
+    const p = pairs(a),
+      q = pairs(b);
+    if (!p.length || !q.length) return 0;
+    const rest = [...q];
+    let same = 0;
+    for (const g of p) {
+      const i = rest.indexOf(g);
+      if (i >= 0) {
+        same++;
+        rest.splice(i, 1);
+      }
+    }
+    return (0.94 * 2 * same) / (p.length + q.length);
+  }
+  // Suggest who ordered each checkout line. Anything doubtful stays with the host.
+  function suggest(orders, items, aliases = {}) {
+    const keys = items.map((it) => nameKey(it.name)),
+      free = items.map((it) => it.qty),
+      unit = (i) => items[i].amount / items[i].qty;
+    const groups = new Map(),
+      links = {},
+      unmatched = [],
+      picks = [];
+    const doubt = (o, maybe) =>
+      unmatched.push({
+        id: o.id,
+        person: o.person,
+        name: o.name,
+        qty: o.qty,
+        note: o.note,
+        backup: o.backup,
+        maybe,
+      });
+    for (const o of orders) {
+      const typed = nameKey(o.name),
+        known = aliases[typed];
+      const scores = keys.map((k) => (known && k === known ? 1.01 : likeness(typed, k)));
+      const best = Math.max(0, ...scores);
+      const maybe = scores.flatMap((n, i) => (best >= 0.62 && n >= best - 0.04 ? [i] : []));
+      if (!maybe.length || maybe.some((i) => unit(i) !== unit(maybe[0]))) {
+        doubt(o, maybe);
+        continue;
+      }
+      const g = maybe.join();
+      groups.set(g, [...(groups.get(g) || []), { o, maybe }]);
+    }
+    for (const list of groups.values()) {
+      const { maybe } = list[0];
+      const wanted = list.reduce((n, x) => n + x.o.qty, 0),
+        room = maybe.reduce((n, i) => n + free[i], 0);
+      // More were ordered than charged. Only the host knows who went without.
+      if (wanted > room && !maybe.some((i) => items[i].shared)) {
+        for (const { o } of list) doubt(o, maybe);
+        continue;
+      }
+      for (const { o } of list) {
+        links[o.id] = maybe[0];
+        if (items[maybe[0]].shared) {
+          picks.push({ person: o.person, item: maybe[0], n: 1, shared: true });
+          continue;
+        }
+        let left = o.qty;
+        for (const i of maybe) {
+          const n = Math.min(left, free[i]);
+          if (!n) continue;
+          free[i] -= n;
+          left -= n;
+          links[o.id] = i;
+          picks.push({ person: o.person, item: i, n });
+        }
+      }
+    }
+    return { links, unmatched, picks };
   }
   // Largest remainder, using stable join order to resolve exact ties.
   function allocate(total, weights) {
@@ -115,43 +262,8 @@ const Sofra = (() => {
     }
     return parts.map((p) => p.v);
   }
-  // An early quote never depends on another diner's future choices. Round
-  // down to piastres, reserve shared dishes and per-person charges until close.
-  function early(r, person, subtotal) {
-    let food = 0,
-      variable = false;
-    for (let i = 0; i < r.items.length; i++) {
-      const n = person.counts[i],
-        it = r.items[i];
-      if (!n) continue;
-      if (it.shared) {
-        variable = true;
-        continue;
-      }
-      if ((it.amount * n) % it.qty) variable = true;
-      food += Math.floor((it.amount * n) / it.qty);
-    }
-    let amount = food;
-    const fees = {};
-    for (const k of feeKeys) {
-      const net = BigInt(r.fees[k]) * BigInt(food);
-      const base = BigInt(subtotal || 1);
-      if (k === 'discount') fees[k] = -Number((net + base - 1n) / base);
-      else if (r.mode === 'cost') fees[k] = Number(net / base);
-      else fees[k] = 0;
-      if ((k !== 'discount' && r.mode === 'equal' && r.fees[k]) || net % base !== 0n) variable = true;
-      amount += fees[k];
-    }
-    return { amount, food, fees, variable };
-  }
-  function reserved(person) {
-    return !!(
-      person?.checkout ||
-      person?.paid ||
-      person?.payment === 'reported' ||
-      person?.payment === 'confirmed'
-    );
-  }
+  const live = (r, id) => (r.payments || []).filter((e) => e.person === id && !e.voided);
+  const paidBy = (r, id) => live(r, id).reduce((n, e) => n + e.amount, 0);
   function calc(r) {
     if (r.guestTotals) return r.guestTotals;
     const people = r.people.map((p) => ({ id: p.id, food: 0, lines: [], active: p.counts.some(Boolean) }));
@@ -182,19 +294,19 @@ const Sofra = (() => {
       total += r.fees[k] * sign;
     }
     let due = 0,
-      received = 0;
+      received = 0,
+      outstanding = 0,
+      extra = 0;
     people.forEach((p, i) => {
       p.total = p.food + p.delivery + p.service + p.tax + p.discount;
-      const person = r.people[i];
-      p.paid = person.paid ?? (person.payment === 'confirmed' ? p.total : 0);
-      p.balance = Math.max(0, p.total - p.paid);
-      const quote = r.locked ? null : early(r, person, subtotal);
-      p.quote = quote;
-      p.payNow = r.locked ? p.balance : Math.max(0, quote.amount - p.paid);
-      p.pending = person.checkout?.pending ? person.checkout.amount : 0;
+      p.paid = i ? paidBy(r, p.id) : 0;
+      // Below zero means the host is holding money that belongs to this person.
+      p.balance = i ? p.total - p.paid : 0;
       if (i) {
         due += p.total;
         received += p.paid;
+        outstanding += Math.max(0, p.balance);
+        extra += Math.max(0, -p.balance);
       }
     });
     const left = remaining.reduce((a, b) => a + b, 0);
@@ -207,220 +319,341 @@ const Sofra = (() => {
       left,
       due,
       received,
-      settled: r.locked && received === due,
+      outstanding,
+      extra,
+      settled: r.locked && !outstanding && !extra,
     };
   }
+  // Applies one action in memory. Order lines and payments also return the row
+  // that changed, because the server stores those separately from the bill.
   function act(r, actorId, d, credential = '') {
     need(d && typeof d.action === 'string');
-    if (['change', 'ready', 'confirm', 'reset', 'report', 'opened', 'release'].includes(d.action))
-      need(d.edition === r.edition, 'changed', 409);
+    if (d.action === 'change') need(d.edition === r.edition, 'changed', 409);
     const actor = r.people.find((p) => p.id === actorId);
     const host = actorId === 0;
     const target = r.people.find((p) => p.id === (d.id ?? actorId));
     const checkRev = () => need(d.rev === r.rev, 'changed', 409);
     const hostOnly = () => need(host, 'forbidden', 403);
-    const editable = () => {
-      need(!r.locked, 'locked', 409);
-    };
+    const editable = () => need(!r.locked, 'locked', 409);
     const ownOrHost = () => need(target && (target === actor || host), 'forbidden', 403);
+    const matching = () => {
+      hostOnly();
+      editable();
+      need(r.stage === 'match', 'changed', 409);
+    };
+    const ordering = () => {
+      need(r.stage === 'order', 'closed', 409);
+      if (!host) need(!closed(r), 'closed', 409);
+    };
+    const entry = (amount, kind) => {
+      need(isId(d.key));
+      const old = r.payments.find((e) => e.id === d.key);
+      if (old) {
+        need(old.person === target.id, 'changed', 409);
+        return { put: 'payments', row: old };
+      }
+      need(r.payments.length < 1000, 'crowded');
+      const row = {
+        id: d.key,
+        person: target.id,
+        contact: target.contact || '',
+        amount,
+        kind,
+        by: actorId,
+        at: Date.now(),
+        voided: 0,
+        voidedby: -1,
+      };
+      r.payments.push(row);
+      return { put: 'payments', row };
+    };
     if (d.action === 'join') {
       editable();
+      need(r.stage !== 'match', 'closed', 409);
+      need(!closed(r) || r.stage === 'open', 'closed', 409);
       need(!actor, 'joined', 409);
       addPerson(r, d, credential);
-    } else {
-      need(actor, 'forbidden', 403);
-      switch (d.action) {
-        case 'add':
-          hostOnly();
-          editable();
-          addPerson(r, d);
-          break;
-        case 'remove':
-          hostOnly();
-          editable();
-          checkRev();
-          need(target && target.id !== 0);
-          need(!reserved(target), 'submitted', 409);
-          r.people = r.people.filter((p) => p !== target);
-          break;
-        case 'change':
-          editable();
-          ownOrHost();
-          need(!reserved(target), 'submitted', 409);
-          need(
-            Number.isInteger(d.item) && d.item >= 0 && d.item < r.items.length && [1, -1].includes(d.delta),
-          );
-          {
-            const i = d.item,
-              it = r.items[i];
-            const old = target.counts[i],
-              next = old + d.delta;
-            need(d.previous === old, 'changed', 409);
-            need(
-              next >= 0 && (it.shared ? next <= 1 : d.delta === -1 || calc(r).remaining[i] > 0),
-              'taken',
-              409,
-            );
-            target.counts[i] = next;
-            target.ready = false;
-          }
-          break;
-        case 'ready':
-          editable();
-          ownOrHost();
-          need(typeof d.value === 'boolean' && (!d.value || target.counts.some(Boolean)), 'nothing');
-          need(d.previous === JSON.stringify(target.counts), 'changed', 409);
-          target.ready = d.value;
-          break;
-        case 'edit': {
-          hostOnly();
-          editable();
-          checkRev();
-          need(!r.people.some(reserved), 'submitted', 409);
-          const b = config(d.bill);
-          // Row keys preserve selections when editing an open bill.
-          const keys = d.bill.items.map((it) => it.key);
-          const oldKeys = keys.filter((k) => k !== null);
-          need(
-            oldKeys.every((k) => Number.isInteger(k) && k >= 0 && k < r.items.length) &&
-              new Set(oldKeys).size === oldKeys.length,
-          );
-          for (let i = 0; i < r.items.length; i++) {
-            const selected = r.people.reduce((n, p) => n + p.counts[i], 0);
-            if (!selected) continue;
-            const updated = b.items[keys.indexOf(i)];
-            need(
-              updated && updated.shared === r.items[i].shared && (updated.shared || updated.qty >= selected),
-              'inUse',
-              409,
-            );
-          }
-          for (const p of r.people) {
-            p.counts = keys.map((k) => (k === null ? 0 : p.counts[k]));
-            p.ready = false;
-          }
-          Object.assign(r, b);
-          r.edition++;
-          break;
+      r.rev++;
+      return null;
+    }
+    need(actor, 'forbidden', 403);
+    let effect = null;
+    switch (d.action) {
+      // Collecting orders
+      case 'order': {
+        ordering();
+        ownOrHost();
+        const line = orderLine(d);
+        need(isId(d.key));
+        const mine = r.orders.filter((o) => o.person === target.id);
+        const old = r.orders.find((o) => o.id === d.key);
+        need(old || (mine.length < 30 && r.orders.length < 600), 'crowded');
+        need(!old || old.person === target.id, 'forbidden', 403);
+        const row = { id: d.key, person: target.id, ...line, at: old?.at || Date.now() };
+        if (old) Object.assign(old, row);
+        else r.orders.push(row);
+        return { put: 'orders', row };
+      }
+      case 'unorder': {
+        ordering();
+        const old = r.orders.find((o) => o.id === d.key);
+        need(old, 'changed', 409);
+        need(host || old.person === actorId, 'forbidden', 403);
+        r.orders = r.orders.filter((o) => o !== old);
+        return { drop: 'orders', id: old.id };
+      }
+      case 'closes':
+        hostOnly();
+        need(r.stage === 'order', 'changed', 409);
+        r.closes = d.now === true ? Date.now() : deadline(d.closes);
+        break;
+      case 'info':
+        hostOnly();
+        checkRev();
+        Object.assign(r, place(d));
+        break;
+      case 'checkout': {
+        hostOnly();
+        editable();
+        checkRev();
+        need(['order', 'match'].includes(r.stage), 'changed', 409);
+        need(r.orders.length, 'noOrders');
+        const { items, fees, mode } = config({ ...d.bill, title: r.title, pay: r.pay });
+        const s = suggest(r.orders, items, d.aliases);
+        Object.assign(r, { items, fees, mode, links: s.links, unmatched: s.unmatched, stage: 'match' });
+        for (const p of r.people) p.counts = items.map(() => 0);
+        for (const k of s.picks) {
+          const p = r.people.find((x) => x.id === k.person);
+          if (p) p.counts[k.item] = k.shared ? 1 : p.counts[k.item] + k.n;
         }
-        case 'lock': {
-          hostOnly();
-          editable();
-          checkRev();
-          const c = calc(r);
-          need(c.left === 0 && c.people.some((p) => p.active), 'unclaimed');
-          need(c.people.reduce((a, b) => a + b.total, 0) === c.total, 'invalid');
-          for (const [i, p] of r.people.entries()) {
-            if (p.paid > 0)
-              p.payment =
-                p.paid === c.people[i].total
-                  ? 'confirmed'
-                  : p.payment === 'reported'
-                    ? 'reported'
-                    : 'partial';
-          }
-          r.locked = true;
-          r.edition++;
-          break;
-        }
-        case 'unlock':
-          hostOnly();
-          checkRev();
-          need(r.locked && r.people.every((p) => !reserved(p)), 'hasPaid', 409);
-          for (const p of r.people) p.openedAt = 0;
-          r.locked = false;
-          r.edition++;
-          break;
-        case 'opened': {
+        r.edition++;
+        break;
+      }
+      case 'collect':
+        matching();
+        checkRev();
+        Object.assign(r, {
+          stage: 'order',
+          closes: null,
+          items: [],
+          fees: { delivery: 0, service: 0, tax: 0, discount: 0 },
+          links: {},
+          unmatched: [],
+        });
+        for (const p of r.people) p.counts = [];
+        r.edition++;
+        break;
+      case 'assign': {
+        matching();
+        checkRev();
+        const o = r.unmatched.find((x) => x.id === d.order),
+          it = r.items[d.item];
+        need(o && it && Number.isInteger(d.item), 'changed', 409);
+        const p = r.people.find((x) => x.id === o.person);
+        need(p, 'changed', 409);
+        const n = it.shared ? o.qty : Math.min(o.qty, calc(r).remaining[d.item]);
+        need(n > 0, 'taken', 409);
+        p.counts[d.item] = it.shared ? 1 : p.counts[d.item] + n;
+        r.links[o.id] = d.item;
+        o.qty -= n;
+        if (!o.qty) r.unmatched = r.unmatched.filter((x) => x !== o);
+        break;
+      }
+      case 'gone':
+        matching();
+        checkRev();
+        need(
+          r.unmatched.some((x) => x.id === d.order),
+          'changed',
+          409,
+        );
+        r.unmatched = r.unmatched.filter((x) => x.id !== d.order);
+        break;
+      case 'share': {
+        matching();
+        checkRev();
+        const it = r.items[d.item];
+        need(it, 'changed', 409);
+        it.shared = !it.shared;
+        const taken = r.people.reduce((n, p) => n + p.counts[d.item], 0);
+        for (const p of r.people)
+          p.counts[d.item] = it.shared || taken <= it.qty ? Math.min(1, p.counts[d.item]) : 0;
+        r.edition++;
+        break;
+      }
+      // People
+      case 'add':
+        hostOnly();
+        editable();
+        addPerson(r, d).seat = freshId();
+        break;
+      case 'remove':
+        hostOnly();
+        editable();
+        checkRev();
+        need(target && target.id !== 0);
+        need(!r.payments.some((e) => e.person === target.id), 'hasPayments', 409);
+        r.people = r.people.filter((p) => p !== target);
+        r.orders = r.orders.filter((o) => o.person !== target.id);
+        r.unmatched = r.unmatched.filter((o) => o.person !== target.id);
+        effect = { forget: target.id };
+        break;
+      case 'seat':
+        hostOnly();
+        need(target && target.id !== 0);
+        target.seat = freshId();
+        break;
+      case 'contact':
+        hostOnly();
+        need(target && target.id !== 0 && (d.contact === '' || isId(d.contact)));
+        need(
+          !r.payments.some((e) => e.person === target.id && e.kind === 'credit' && !e.voided),
+          'creditLinked',
+          409,
+        );
+        need(!d.contact || !r.people.some((p) => p !== target && p.contact === d.contact), 'linked', 409);
+        target.contact = d.contact;
+        break;
+      // Picking and splitting
+      case 'change': {
+        editable();
+        need(r.stage === 'open' || (host && r.stage === 'match'), 'closed', 409);
+        ownOrHost();
+        const i = d.item,
+          it = r.items[i];
+        need(Number.isInteger(i) && it && [1, -1].includes(d.delta));
+        const old = target.counts[i],
+          next = old + d.delta;
+        need(d.previous === old, 'changed', 409);
+        need(next >= 0 && (it.shared ? next <= 1 : d.delta === -1 || calc(r).remaining[i] > 0), 'taken', 409);
+        target.counts[i] = next;
+        break;
+      }
+      case 'edit': {
+        hostOnly();
+        editable();
+        checkRev();
+        need(r.stage !== 'order', 'changed', 409);
+        const b = config(d.bill);
+        // Row keys preserve selections when editing an open bill.
+        const keys = d.bill.items.map((it) => it.key);
+        const oldKeys = keys.filter((k) => k !== null);
+        need(
+          oldKeys.every((k) => Number.isInteger(k) && k >= 0 && k < r.items.length) &&
+            new Set(oldKeys).size === oldKeys.length,
+        );
+        for (let i = 0; i < r.items.length; i++) {
+          const selected = r.people.reduce((n, p) => n + p.counts[i], 0);
+          if (!selected) continue;
+          const updated = b.items[keys.indexOf(i)];
           need(
-            !host && actor === target && (/^https:\/\//i.test(r.pay) || r.code === 'DEMO000001'),
-            'forbidden',
-            403,
-          );
-          const q = calc(r).people.find((p) => p.id === actor.id);
-          need(
-            q.active &&
-              actor.payment !== 'confirmed' &&
-              actor.payment !== 'reported' &&
-              (q.payNow > 0 || (!r.locked && q.quote.variable && !q.paid)),
-            'nothing',
-          );
-          // The server owns the quote and snapshot. Reject a phone with stale choices.
-          need(d.counts === JSON.stringify(actor.counts) && d.amount === q.payNow, 'changed', 409);
-          if (actor.checkout?.pending && actor.checkout.amount !== q.payNow && actor.checkout.amount > 0)
-            throw new Problem('checkTransfer', 409);
-          actor.openedAt = Date.now();
-          actor.checkout = {
-            at: actor.openedAt,
-            amount: q.payNow,
-            counts: [...actor.counts],
-            early: !r.locked,
-            pending: true,
-          };
-          break;
-        }
-        case 'release':
-          ownOrHost();
-          need(target.checkout && !target.paid && target.payment === 'due', 'hasPaid', 409);
-          need(target.checkout.at === d.stamp, 'changed', 409);
-          delete target.checkout;
-          target.openedAt = 0;
-          break;
-        case 'report':
-        case 'confirm':
-        case 'reset': {
-          need(target && target.id !== 0);
-          if (d.action === 'report') need(actor === target, 'forbidden', 403);
-          else hostOnly();
-          const q = calc(r).people.find((p) => p.id === target.id);
-          need(r.locked || target.checkout, 'forbidden', 403);
-          need(d.previous === target.payment, 'changed', 409);
-          if (d.stamp !== undefined) need(d.stamp === (target.checkout?.at || 0), 'changed', 409);
-          if (d.action === 'reset') {
-            // Declining a later claim must preserve an earlier confirmed transfer.
-            if (q.paid && target.payment === 'reported') {
-              target.payment = 'partial';
-              target.reportedAt = 0;
-              if (target.checkout) target.checkout.pending = false;
-              break;
-            }
-            target.payment = 'due';
-            target.confirmedAt = 0;
-            target.openedAt = 0;
-            target.paid = 0;
-            target.reportedAt = 0;
-            delete target.checkout;
-            break;
-          }
-          const amount = q.pending || q.payNow;
-          need(
-            amount > 0 && amount <= q.balance && (d.amount === undefined || amount === d.amount),
-            'changed',
+            updated && updated.shared === r.items[i].shared && (updated.shared || updated.qty >= selected),
+            'inUse',
             409,
           );
-          if (d.action === 'report') {
-            need(['due', 'partial'].includes(target.payment), 'changed', 409);
-            target.payment = 'reported';
-            target.reportedAt = Date.now();
-          } else {
-            target.paid = q.paid + amount;
-            target.payment =
-              target.paid === q.total && (r.locked || !q.quote.variable) ? 'confirmed' : 'partial';
-            target.confirmedAt = Date.now();
-            target.reportedAt = 0;
-            if (target.checkout) target.checkout.pending = false;
-          }
-          break;
         }
-        default:
-          throw new Problem('invalid');
+        for (const p of r.people) p.counts = keys.map((k) => (k === null ? 0 : p.counts[k]));
+        const moved = (i) => keys.indexOf(i);
+        r.links = Object.fromEntries(
+          Object.entries(r.links)
+            .map(([o, i]) => [o, moved(i)])
+            .filter(([, i]) => i >= 0),
+        );
+        for (const o of r.unmatched) o.maybe = o.maybe.map(moved).filter((i) => i >= 0);
+        Object.assign(r, b);
+        r.edition++;
+        break;
       }
+      case 'lock': {
+        hostOnly();
+        editable();
+        checkRev();
+        need(r.stage !== 'order', 'changed', 409);
+        need(!r.unmatched.length, 'unmatched', 409);
+        const c = calc(r);
+        need(c.left === 0 && c.people.some((p) => p.active), 'unclaimed');
+        need(c.people.reduce((a, b) => a + b.total, 0) === c.total, 'invalid');
+        r.locked = true;
+        r.edition++;
+        if (r.stage === 'match') effect = { learn: lessons(r) };
+        break;
+      }
+      case 'unlock':
+        // Payments stay as recorded. Balances follow the corrected prices.
+        hostOnly();
+        checkRev();
+        need(r.locked, 'changed', 409);
+        r.locked = false;
+        r.edition++;
+        break;
+      // Money
+      case 'pay': {
+        ownOrHost();
+        need(target.id !== 0 && KINDS.includes(d.kind));
+        need(allowedAmount(d.amount) && d.amount > 0, 'amount');
+        return entry(d.amount, d.kind);
+      }
+      case 'return':
+      case 'keep':
+      case 'use': {
+        hostOnly();
+        need(target && target.id !== 0);
+        if (r.payments.some((e) => e.id === d.key)) return entry(0, '');
+        need(r.locked, 'changed', 409);
+        const { balance } = calc(r).people.find((p) => p.id === target.id);
+        need(d.balance === balance, 'changed', 409);
+        if (d.action === 'use') {
+          need(balance > 0, 'changed', 409);
+          need(target.contact, 'linkFirst', 409);
+          const available = Math.min(balance, d.available || 0);
+          need(available > 0, 'noCredit', 409);
+          return entry(available, 'credit');
+        }
+        need(balance < 0, 'changed', 409);
+        if (d.action === 'keep') need(target.contact, 'linkFirst', 409);
+        return entry(balance, d.action === 'keep' ? 'credit' : 'return');
+      }
+      case 'void': {
+        const e = r.payments.find((x) => x.id === d.key);
+        need(e && !e.voided, 'changed', 409);
+        need(host || (e.person === actorId && e.by === actorId), 'forbidden', 403);
+        e.voided = Date.now();
+        e.voidedby = actorId;
+        return { put: 'void', row: e };
+      }
+      case 'archive':
+        hostOnly();
+        r.archived = d.value === true;
+        break;
+      default:
+        throw new Problem('invalid');
     }
     r.rev++;
-    return r;
+    return effect;
   }
+  // What a finished round teaches Sofra for the next one.
+  function lessons(r) {
+    const aliases = {},
+      prices = {};
+    for (const o of r.orders) {
+      const i = r.links[o.id],
+        p = r.people.find((x) => x.id === o.person);
+      if (i === undefined || !p?.counts[i]) continue;
+      const typed = nameKey(o.name),
+        printed = nameKey(r.items[i].name);
+      if (typed && typed !== printed) aliases[typed] = printed;
+    }
+    for (const it of r.items)
+      prices[nameKey(it.name)] = { name: it.name, amount: Math.round(it.amount / it.qty) };
+    return { aliases, prices };
+  }
+  const orderView = (r) =>
+    r.orders
+      .filter((o) => r.people.some((p) => p.id === o.person))
+      .map(({ id, person, name, qty, note, backup }) => ({ id, person, name, qty, note, backup }));
   function project(r, id) {
     const me = r.people.find((p) => p.id === id);
+    const status = { stage: r.stage, closes: r.closes, app: r.app || '' };
     if (!me)
       return {
         invite: true,
@@ -429,13 +662,16 @@ const Sofra = (() => {
         host: r.people[0].name,
         locked: r.locked,
         count: r.people.length,
+        ...status,
       };
     if (id !== 0) {
-      // Return the visitor's own portion and aggregate availability. Never send
-      // identifiers, choices, invitation secrets or payments of other diners.
+      // Guests see what everyone ordered. Never send another person's payments,
+      // totals, contact link or invitation secret.
       const c = calc(r);
       const own = c.people.find((p) => p.id === id);
-      const { credential, seat, ...mine } = me;
+      const hidden = r.stage === 'match' && !r.locked;
+      const items = hidden ? [] : r.items;
+      const counts = (p) => (hidden ? [] : p.counts);
       return {
         code: r.code,
         me: id,
@@ -443,52 +679,48 @@ const Sofra = (() => {
         rev: r.rev,
         edition: r.edition,
         locked: r.locked,
+        ...status,
         mode: r.mode,
-        fees: r.fees,
-        items: r.items,
-        hasPayLink: /^https:\/\//i.test(r.pay) && own.active,
-        pay:
-          (r.locked && own.total > 0) || me.checkout || (own.active && !/^https:/i.test(r.pay)) ? r.pay : '',
-        people: [
-          { id: 0, name: r.people[0].name, color: r.people[0].color, counts: r.items.map(() => 0) },
-          mine,
-        ],
+        fees: hidden ? { delivery: 0, service: 0, tax: 0, discount: 0 } : r.fees,
+        items,
+        orders: orderView(r),
+        payments: r.payments.filter((e) => e.person === id),
+        pay: r.locked && own.total > 0 ? r.pay : '',
+        people: r.people.map((p) => ({ id: p.id, name: p.name, color: p.color, counts: counts(p) })),
         guestTotals: {
-          people: [own],
-          remaining: c.remaining,
-          subtotal: c.subtotal,
-          total: c.total,
-          left: c.left,
-          picked: r.items.map((_, i) => r.people.filter((p) => p.counts[i]).length),
-          settled: r.locked && (me.payment === 'confirmed' || own.total === 0),
+          people: [hidden ? { ...own, food: 0, total: 0, lines: [], active: false } : own],
+          remaining: hidden ? [] : c.remaining,
+          subtotal: hidden ? 0 : c.subtotal,
+          total: hidden ? 0 : c.total,
+          left: hidden ? 0 : c.left,
+          settled: r.locked && own.balance === 0,
         },
       };
     }
     return {
       ...r,
+      orders: orderView(r),
       me: id,
-      pay: id === 0 || r.locked ? r.pay : '',
-      people: r.people.map(({ credential, ...p }) => ({ ...p, manual: !credential })),
+      people: r.people.map(({ credential, ...p }) => ({ ...p, joined: !!credential })),
     };
   }
-  function brief(r, id) {
+  function brief(r) {
     const c = calc(r);
     return {
       code: r.code,
       title: r.title,
+      app: r.app || '',
       created: r.created,
-      host: r.people[0].name,
-      owner: id === 0,
-      status: c.settled ? 'settled' : r.locked ? 'collecting' : 'open',
+      stage: r.stage,
+      locked: r.locked,
+      closes: r.closes,
+      archived: !!r.archived,
       count: r.people.length,
       total: c.total,
       people: r.people.slice(0, 4).map(({ name, color }) => ({ name, color })),
-      mine: c.people.find((p) => p.id === id)?.total,
-      received: c.received,
-      due: c.due,
-      outstanding: c.due - c.received,
-      paidCount: r.people.filter((p) => p.payment === 'confirmed').length,
-      owingCount: c.people.filter((p) => p.id !== 0 && p.total > 0).length,
+      shares: r.people
+        .slice(1)
+        .map((p, i) => ({ id: p.id, name: p.name, contact: p.contact || '', total: c.people[i + 1].total })),
     };
   }
   function parseReceipt(input) {
@@ -729,14 +961,20 @@ const Sofra = (() => {
     config,
     feeKeys,
     create,
+    createRound,
+    closed,
     allocate,
-    reserved,
     calc,
     act,
     project,
     brief,
+    nameKey,
+    likeness,
+    suggest,
+    freshId,
     parseReceipt,
     payment,
   };
 })();
-if (typeof module !== 'undefined' && module.exports) module.exports = Sofra;
+globalThis.Sofra = Sofra;
+export default Sofra;

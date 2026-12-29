@@ -1,6 +1,20 @@
 # Sofra: order round, checkout matching and payment log
 
-Status: draft, waiting for Anas's approval. Nothing here is built yet.
+Status: built on the `import-v3-source` branch.
+
+## Decisions Anas made after the first draft
+
+These replace anything below that disagrees.
+
+- **Hosting:** his own Cloudflare account, with Google sign-in limited to approved emails.
+- **People:** the host keeps a contact list and links each guest, so balances follow a person across orders.
+- **Visibility:** guests see everyone's dishes, but not payments or other people's totals.
+- **Payments:** guests enter an amount and it counts at once. There is no reference number. The host can add cash and cancel entries.
+- **Overpayment:** the host chooses each time to return it or keep it as credit.
+- **Reading screenshots:** Claude. Pasting a reply works with any plan. Built-in reading needs a Claude API key.
+- **Scope:** last-price estimates, balances across orders and copyable reminders are included.
+
+Differences in the build: a cancelled payment is marked and kept instead of being offset by a second entry, and the interface no longer uses a web framework.
 
 ## Why
 

@@ -62,16 +62,6 @@ const SofraImport = (() => {
         (printedSubtotal === null || printedSubtotal === subtotal),
     };
   }
-  function decodeHash(str, C) {
-    try {
-      if (str.length > 24000) throw Error();
-      const encoded = str.slice('#receipt='.length).replace(/-/g, '+').replace(/_/g, '/');
-      const bytes = Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0));
-      return parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes), C);
-    } catch {
-      throw Error('badImport');
-    }
-  }
   function checks(draft, food, total, C) {
     const sub = C.money(draft.expectedSubtotal || ''),
       grand = C.money(draft.expected || '');
@@ -93,5 +83,5 @@ const SofraImport = (() => {
       ok: !!(source && complete && !mismatchSub && !mismatchTotal && draft.checked),
     };
   }
-  return { parse, decodeHash, checks };
+  return { parse, checks };
 })();

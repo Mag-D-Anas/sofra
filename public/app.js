@@ -41,7 +41,13 @@
     scanJob = 0,
     scanReport = null,
     turns = 0,
-    receiptPhoto = '',
+    proofs = [],
+    people = [],
+    loose = [],
+    dish = null,
+    payKey = '',
+    payKind = 'cash',
+    queued = [],
     activeScanner = null,
     previewImage = '',
     scanType = 'eng+ara';
@@ -132,7 +138,7 @@
           esc(login) +
           '">' +
           icon('lock', 16) +
-          t('Host sign in', 'دخول المنظم') +
+          t('Sign in', 'دخول') +
           '</a>'
       : '';
   }
@@ -150,6 +156,8 @@
     discount: t('Discount', 'الخصم'),
   });
   const titles = () => ({
+    ordering: t('Ordering', 'بنجمع الطلبات'),
+    matching: t('Checking prices', 'مراجعة الأسعار'),
     open: t('Picking items', 'اختيار الأصناف'),
     collecting: t('Collecting', 'جاري التحصيل'),
     settled: t('Settled', 'تم السداد'),
@@ -164,37 +172,62 @@
   const names = ['Marwan', 'Mariam', 'Omar', 'Salma'];
   const translated = (code) =>
     ({
-      title: t('Give the bill a name.', 'اكتب اسم الفاتورة.'),
-      name: t('Enter your name.', 'اكتب اسمك.'),
+      title: t('Enter a name.', 'اكتب الاسم.'),
+      name: t('Enter a name.', 'اكتب الاسم.'),
+      dish: t('Enter the dish and a quantity from 1 to 99.', 'اكتب الصنف والعدد من ١ لـ ٩٩.'),
       items: t(
         'Add at least one priced item. Check names, quantities and line totals.',
         'أضف صنف بسعر وتأكد من الاسم والكمية وإجمالي كل صنف.',
       ),
       fees: t('Enter valid charges in EGP.', 'راجع قيمة المصاريف بالجنيه.'),
+      amount: t('Enter an amount above zero.', 'اكتب مبلغ أكبر من صفر.'),
       pay: t(
         'Use an InstaPay share link from ipn.eg, an address ending in @instapay or leave it blank.',
         'استخدم رابط إنستاباي من ipn.eg أو عنوان ينتهي بـ @instapay أو اتركه فارغاً.',
       ),
       discount: t('Discount cannot exceed food cost.', 'الخصم أكبر من ثمن الأكل.'),
-      duplicate: t('That name is taken. Add a last initial.', 'الاسم مستخدم. أضف حرف من اسم العائلة.'),
-      changed: t(
-        'The bill changed. Review the latest numbers and try again.',
-        'الفاتورة اتغيرت. راجع الأرقام الجديدة وحاول تاني.',
+      duplicate: t(
+        'That name is taken. If it’s you, ask the host for your personal link. Otherwise add a last initial.',
+        'الاسم مستخدم. لو ده أنت، اطلب رابطك الشخصي من المنظم. لو لأ، أضف حرف من اسم العائلة.',
       ),
+      deadline: t('Choose a later time.', 'اختار وقت بعد كده.'),
+      closed: t('Ordering is closed. Ask the host to reopen it.', 'الطلب اتقفل. اطلب من المنظم يفتحه تاني.'),
+      noOrders: t('Nobody has ordered yet.', 'لسه محدش طلب.'),
+      changed: t(
+        'Something changed. Review the latest numbers and try again.',
+        'في حاجة اتغيرت. راجع الأرقام الجديدة وحاول تاني.',
+      ),
+      busy: t('Many people are saving right now. Try again.', 'ناس كتير بتحفظ دلوقتي. حاول تاني.'),
       taken: t(
         'That portion was just taken. Check the new quantities.',
         'حد اختار الجزء ده قبلك. راجع الكميات.',
       ),
       locked: t('The host has finalized this bill.', 'المنظم ثبّت الحساب.'),
       unclaimed: t('Assign every item before finalizing.', 'وزّع كل الأصناف قبل تثبيت الحساب.'),
+      unmatched: t('Resolve the orders that need you first.', 'راجع الطلبات اللي محتاجاك الأول.'),
       inUse: t(
         'Release the selected item first, or keep its split type and enough portions.',
         'ألغِ اختيار الصنف الأول أو احتفظ بنوع التقسيم والكمية المطلوبة.',
       ),
-      hasPaid: t(
-        'Resolve all pending and recorded payments before reopening.',
-        'راجع كل المدفوعات المسجلة قبل إعادة الفتح.',
+      hasPayments: t(
+        'This person has payments recorded, so they stay on the bill.',
+        'الشخص ده ليه مدفوعات مسجلة، فلازم يفضل في الفاتورة.',
       ),
+      keepRecord: t(
+        'Payments are recorded here, so it can be archived but not deleted.',
+        'في مدفوعات مسجلة هنا، فممكن تتنقل للأرشيف بس مش تتحذف.',
+      ),
+      linkFirst: t(
+        'Link this person to your contacts first, so the credit follows them.',
+        'اربط الشخص ده بجهات اتصالك الأول عشان الرصيد يفضل باسمه.',
+      ),
+      linked: t('Someone else here is linked to that contact.', 'حد تاني هنا مربوط بنفس الشخص.'),
+      creditLinked: t(
+        'Cancel this person’s credit entries before changing the contact.',
+        'ألغِ قيود الرصيد للشخص ده قبل تغيير الربط.',
+      ),
+      noCredit: t('No credit left to use.', 'مفيش رصيد متبقي.'),
+      creditSpent: t('This credit was already used in another order.', 'الرصيد ده اتستخدم في طلب تاني.'),
       badImport: t(
         'Use one item per line, like 2|Tea|30. Copy the request for the full format.',
         'اكتب كل صنف في سطر زي 2|شاي|30. انسخ الطلب للشكل الكامل.',
@@ -203,28 +236,15 @@
         'Check your items and correct the difference against the receipt.',
         'راجع الأصناف وصحح الفرق عن الفاتورة.',
       ),
-      submitted: t(
-        'This selection is saved for payment. Clear the pending payment before making changes.',
-        'الاختيارات اتحفظت للدفع. ألغِ طلب الدفع الأول عشان تعدّل.',
-      ),
-      checkTransfer: t(
-        'Check the earlier transfer with the host before paying again.',
-        'راجع التحويل الأول مع المنظم قبل ما تدفع تاني.',
-      ),
-      nothing: t('Choose an item first.', 'اختار صنف الأول.'),
-      slow: t('Too many requests. Try again in a minute.', 'طلبات كثيرة. حاول بعد دقيقة.'),
-      crowded: t('This bill has reached 100 people.', 'الفاتورة وصلت لـ ١٠٠ شخص.'),
-      cookies: t('Allow cookies and refresh before joining.', 'اسمح بملفات تعريف الارتباط وحدّث الصفحة.'),
+      crowded: t('This has reached its limit.', 'وصلنا للحد الأقصى.'),
+      cookies: t('Allow site storage and refresh before joining.', 'اسمح بحفظ بيانات الموقع وحدّث الصفحة.'),
       missing: t(
-        'Bill unavailable. Ask the host for a new invitation.',
-        'الفاتورة غير متاحة. اطلب رابط جديد من المنظم.',
+        'This link doesn’t work. Ask the host for a new one.',
+        'الرابط مش شغال. اطلب رابط جديد من المنظم.',
       ),
       forbidden: t('This device does not have permission.', 'الجهاز ده مش عنده صلاحية.'),
-      access: t('Sign in as the organizer to create a bill.', 'سجّل الدخول كمنظم لإنشاء فاتورة.'),
-      expired: t(
-        'This invitation has expired. Ask the host for a fresh link.',
-        'انتهت الدعوة. اطلب رابط جديد من المنظم.',
-      ),
+      access: t('Sign in as the host first.', 'سجّل الدخول كمنظم الأول.'),
+      expired: t('This link has expired. Ask the host to extend it.', 'الرابط انتهى. اطلب من المنظم يمده.'),
       offline: t('Can’t reach Sofra. Check your internet connection.', 'تعذّر الاتصال. تأكد من الإنترنت.'),
       server: t('Unable to save changes. Please try again.', 'تعذر حفظ التعديلات. جرّب تاني.'),
     })[code] || t('Check your entries and try again.', 'راجع البيانات وحاول مرة تانية.');
@@ -295,7 +315,6 @@
       r = await fetch(url, {
         method: body ? 'POST' : 'GET',
         cache: 'no-store',
-        keepalive: body?.action === 'opened',
         headers,
         body: body ? JSON.stringify(body) : undefined,
         signal: AbortSignal.timeout(10000),
@@ -330,7 +349,7 @@
             : ''
         : current === 'room' && !demo && !isHost()
           ? ''
-          : button('home', t('My bills', 'فواتيري'), 'receipt-text', 'btn simple history')) +
+          : button('home', t('My orders', 'طلباتي'), 'receipt-text', 'btn simple history')) +
       language() +
       helpButton() +
       '</div></div>';
@@ -339,8 +358,14 @@
     top();
     if (current === 'home') homePage();
     if (current === 'create') editor();
-    if (current === 'room') room.invite ? invitation() : roomPage();
-
+    if (current === 'room') {
+      if (room.invite) invitation();
+      else if (room.stage === 'order') orderPage();
+      else if (room.stage === 'match' && !room.locked) {
+        if (isHost()) matchPage();
+        else waitPage();
+      } else roomPage();
+    }
     if (current === 'failed') failure();
     if (current === 'loading') main.innerHTML = '<div class="loading"></div>';
   }
@@ -348,128 +373,220 @@
     modal(
       t('How Sofra works', 'إزاي تستخدم سفرة'),
       '<div class="steps">' +
-        [
+        each(
           [
-            'scan-line',
-            t('Add the order', 'أضف الطلب'),
-            t(
-              'Scan a receipt or paste the order. Check each quantity and enter the full price for that line.',
-              'صوّر الفاتورة أو الصق الطلب. راجع الكمية واكتب إجمالي سعر كل سطر.',
-            ),
+            [
+              'qr-code',
+              t('Collect the order', 'اجمع الطلب'),
+              t(
+                'Start an order, share one link and everyone adds what they want. No prices needed.',
+                'ابدأ طلب وشارك رابط واحد، وكل واحد يكتب عايز إيه. من غير أسعار.',
+              ),
+            ],
+            [
+              'smartphone',
+              t('Order from any app', 'اطلب من أي تطبيق'),
+              t(
+                'Copy the combined list and order from Talabat, Breadfast or the restaurant.',
+                'انسخ القايمة المجمّعة واطلب من طلبات أو بريدفاست أو المطعم.',
+              ),
+            ],
+            [
+              'scan-line',
+              t('Add the real prices', 'أضف الأسعار الحقيقية'),
+              t(
+                'Add the checkout. Sofra matches it to the orders and you approve the result.',
+                'أضف تفاصيل الدفع. سفرة بتطابقها مع الطلبات وأنت بتوافق على النتيجة.',
+              ),
+            ],
+            [
+              'hand-coins',
+              t('Collect the money', 'حصّل الفلوس'),
+              t(
+                'Guests enter what they paid and it counts right away. You can add cash or cancel a wrong entry.',
+                'كل واحد بيكتب دفع كام وبيتحسب على طول. تقدر تضيف كاش أو تلغي تسجيل غلط.',
+              ),
+            ],
           ],
-          [
-            'qr-code',
-            t('Invite your team', 'شارك مع زملائك'),
-            t(
-              'Add names for personal links that open directly on each person’s items. Or share one group link and ask everyone to enter their name once. Links expire after seven days.',
-              'اكتب الأسماء للحصول على روابط شخصية تفتح الاختيارات مباشرة، أو شارك رابط واحد وكل شخص يكتب اسمه مرة. الروابط صالحة لمدة أسبوع.',
-            ),
-          ],
-          [
-            'utensils',
-            t('Pick your food', 'اختار أكلك'),
-            t(
-              'Use + for each portion. A shared dish is divided equally among the people who select it. Guests can change picks until you finalize.',
-              'اضغط + لكل وحدة. الطبق المشترك بيتقسم بالتساوي بين اللي اختاروه. ممكن تعديل الاختيارات لحد تثبيت الحساب.',
-            ),
-          ],
-          [
-            'hand-coins',
-            t('Settle up', 'حصّل الحساب'),
-            t(
-              'Open InstaPay after picking. Sofra sends the host your items and amount first. Shared dishes and equal fees are settled when the host finalizes. Only the host confirms receipt.',
-              'افتح إنستاباي بعد الاختيار. سفرة بتسجل الأصناف والمبلغ عند المنظم الأول. الأطباق المشتركة والرسوم المتساوية بتتحسب بعد التثبيت. المنظم بيأكد الاستلام.',
-            ),
-          ],
-        ]
-          .map(
-            ([i, a, b]) =>
-              '<div><div class="well">' +
-              icon(i, 22) +
-              '</div><div><b>' +
-              a +
-              '</b><p>' +
-              b +
-              '</p></div></div>',
-          )
-          .join('') +
+          ([i, a, b]) =>
+            '<div><div class="well">' +
+            icon(i, 22) +
+            '</div><div><b>' +
+            a +
+            '</b><p>' +
+            b +
+            '</p></div></div>',
+        ) +
         '</div>' +
-        button('demo', t('Try a sample bill', 'جرّب فاتورة مثال'), 'receipt-text', 'btn primary full'),
+        button('demo', t('Try a sample order', 'جرّب طلب مثال'), 'receipt-text', 'btn primary full'),
     );
   }
   function homePage() {
-    document.title = t('Sofra · My bills', 'سفرة · فواتيري');
+    document.title = 'Sofra';
+    const shown = historyBills.filter((b) =>
+      filter === 'archived'
+        ? b.archived
+        : !b.archived && (filter === 'all' || (filter === 'open' ? !b.locked : b.status === filter)),
+    );
+    const labels = {
+      all: t('All', 'الكل'),
+      open: t('Active', 'مفتوح'),
+      collecting: titles().collecting,
+      settled: titles().settled,
+      archived: t('Archived', 'الأرشيف'),
+    };
     main.innerHTML =
       '<div class="wrap home"><section class="hero"><div class="hero-copy"><h1>' +
-      t('Split the bill<span>.</span>', 'نقسّم الحساب<span>؟</span>') +
+      t('Order together<span>.</span>', 'نطلب سوا<span>؟</span>') +
       '</h1><p>' +
       t(
-        'Scan the receipt, share a link and track who’s paid you back.',
-        'صوّر الفاتورة وشارك الرابط وتابع مين دفع نصيبه.',
+        'Collect everyone’s order, split the real price and see who paid.',
+        'اجمع طلبات الكل، قسّم السعر الحقيقي، وشوف مين دفع.',
       ) +
       '</p><div class="actions">' +
-      button('scanNew', t('Scan receipt', 'صوّر الفاتورة'), 'scan-line', 'btn primary big') +
-      button('manual', t('Enter manually', 'إدخال يدوي'), 'pen-line', 'btn light big') +
+      button('newRound', t('Start an order', 'ابدأ طلب'), 'utensils', 'btn primary big') +
+      button('newBill', t('Split a receipt', 'قسّم فاتورة'), 'receipt-text', 'btn light big') +
       '</div></div><img class="drawing" src="/breakfast.svg" alt=""></section>' +
-      inboxCard() +
+      peopleShelf() +
       '<section class="shelf"><div class="section-head"><h2>' +
-      t('My bills', 'فواتيري') +
+      t('My orders', 'طلباتي') +
       '</h2>' +
       (historyBills.length
         ? '<div class="actions filters">' +
-          each(['all', 'open', 'collecting', 'settled'], (key) =>
-            button(
-              'filter',
-              key === 'all' ? t('All', 'الكل') : titles()[key],
-              '',
-              'btn ' + (filter === key ? 'active' : ''),
-              'data-key="' + key + '"',
-            ),
+          each(['all', 'open', 'collecting', 'settled', 'archived'], (key) =>
+            key === 'archived' && !historyBills.some((b) => b.archived)
+              ? ''
+              : button(
+                  'filter',
+                  labels[key],
+                  '',
+                  'btn ' + (filter === key ? 'active' : ''),
+                  'data-key="' + key + '"',
+                ),
           ) +
           '</div>'
-        : '<span class="subtle with-icon">' +
-          icon('history', 17) +
-          (signed ? t('Private to you', 'خاص بك') : t('Try it first', 'جرّب الأول')) +
-          '</span>') +
+        : '') +
       '</div><div class="bill-list">' +
       (historyBills.length
-        ? each(
-            historyBills.filter((b) => filter === 'all' || b.status === filter),
-            listBill,
-          ) || '<p class="empty">' + t('No bills in this view.', 'لا توجد فواتير هنا.') + '</p>'
+        ? each(shown, listBill) || '<p class="empty">' + t('Nothing in this view.', 'مفيش حاجة هنا.') + '</p>'
         : exampleCard()) +
-      '</div></section>' +
-      '<div class="foot">' +
+      '</div></section><div class="foot">' +
       icon('shield-check', 17) +
-      t('Only you see everyone’s payment status.', 'أنت بس اللي بتشوف حالة دفع كل شخص.') +
+      t('Guests see the orders. Only you see who paid.', 'الكل بيشوف الطلبات. أنت بس اللي بتشوف مين دفع.') +
       '</div></div>';
+  }
+  function peopleShelf() {
+    const list = people.filter((p) => p.owes || p.credit);
+    if (!list.length && !loose.length) return '';
+    const total = [...list.map((p) => p.owes), ...loose.map((x) => x.balance)].reduce(
+      (n, x) => n + Math.max(0, x),
+      0,
+    );
+    const theirs = (n) =>
+      n < 0 ? '<small class="orange">' + t('You owe them', 'ليهم عندك') + '</small>' : '';
+    return (
+      '<section class="shelf"><div class="section-head"><h2>' +
+      t('Who owes you', 'مين عليه فلوس') +
+      '</h2><b>' +
+      amt(total) +
+      '</b></div><div class="box balances">' +
+      each(
+        [...list].sort((a, b) => b.owes - a.owes),
+        (p) =>
+          '<div class="person"><div class="list-copy"><b>' +
+          named(p.name) +
+          '</b><small>' +
+          each(p.rounds.slice(0, 3), (x, i) => (i ? ' · ' : '') + named(x.title) + ' ' + price(x.balance)) +
+          (p.rounds.length > 3 ? ' · +' + (p.rounds.length - 3) : '') +
+          (p.credit ? ' <span class="green">' + t('Credit ', 'رصيد ') + price(p.credit) + '</span>' : '') +
+          '</small></div><b class="push">' +
+          theirs(p.owes) +
+          amt(Math.abs(p.owes)) +
+          '</b>' +
+          tool('contactMenu', t('Details for ', 'تفاصيل ') + p.name, 'ellipsis', 'data-key="' + p.id + '"') +
+          '</div>',
+      ) +
+      each(
+        loose,
+        (x) =>
+          '<div class="person"><div class="list-copy"><b>' +
+          named(x.name) +
+          '</b><small>' +
+          named(x.title) +
+          ' · ' +
+          t('not linked to a contact', 'مش مربوط بجهة اتصال') +
+          '</small></div><b class="push">' +
+          theirs(x.balance) +
+          amt(Math.abs(x.balance)) +
+          '</b>' +
+          tool('open', t('Open ', 'افتح ') + x.title, 'chevron-right', 'data-key="' + x.code + '"') +
+          '</div>',
+      ) +
+      '</div></section>'
+    );
+  }
+  function contactMenu(id) {
+    const p = people.find((x) => x.id === id);
+    modal(
+      named(p.name),
+      each(p.rounds, (x) =>
+        row(
+          '<button type="button" class="link" data-do="open" data-key="' +
+            x.code +
+            '">' +
+            named(x.title) +
+            ' · ' +
+            dateLabel(x.created) +
+            '</button>',
+          amt(x.balance),
+        ),
+      ) +
+        (p.credit ? row(t('Credit with you', 'رصيد عندك'), amt(p.credit)) : '') +
+        row(t('Owes you', 'عليه'), amt(p.owes), 'grand') +
+        (p.owes > 0
+          ? button(
+              'remindContact',
+              t('Copy a reminder', 'انسخ تذكير'),
+              'copy',
+              'btn primary full',
+              'data-key="' + id + '"',
+            )
+          : '') +
+        '<div class="rename">' +
+        field(
+          t('Name', 'الاسم'),
+          '<input id="contactName" dir="auto" maxlength="36" value="' + esc(p.name) + '">',
+        ) +
+        button('renameContact', t('Save name', 'احفظ الاسم'), '', 'btn light', 'data-key="' + id + '"') +
+        '</div>',
+    );
   }
   function exampleCard() {
     return (
-      '<button class="bill-card sample" data-do="demo"><span class="well yellow">' +
+      '<button type="button" class="bill-card sample" data-do="demo"><span class="well yellow">' +
       icon('coffee', 28) +
       '</span><span class="list-copy"><span class="line"><b>' +
       t('Office breakfast', 'فطار المكتب') +
       '</b><span class="pill gold">' +
       t('Sample', 'مثال') +
       '</span></span><span class="subtle">' +
-      t('Try picking items and tracking payments.', 'جرّب اختيار الأصناف ومتابعة المدفوعات.') +
+      t('Try the whole flow. Nothing is saved.', 'جرّب الخطوات كلها. مفيش حاجة بتتحفظ.') +
       '</span></span><span class="push avatars">' +
       each(names, (name, color) => avatar({ name, color })) +
       '</span><span class="sample-action">' +
-      t('Try demo', 'جرّب') +
+      t('Try it', 'جرّب') +
       icon('chevron-right', 19) +
       '</span></button>'
     );
   }
   function listBill(b) {
     return (
-      '<button class="bill-card" data-do="open" data-key="' +
+      '<button type="button" class="bill-card" data-do="open" data-key="' +
       b.code +
       '"><span class="well ' +
       (b.status === 'settled' ? '' : 'yellow') +
       '">' +
-      icon(b.status === 'settled' ? 'circle-check' : 'receipt-text', 26) +
+      icon(b.status === 'settled' ? 'circle-check' : b.stage === 'open' ? 'receipt-text' : 'utensils', 26) +
       '</span><span class="list-copy"><span class="line"><b>' +
       named(b.title) +
       '</b><span class="pill ' +
@@ -478,30 +595,25 @@
       titles()[b.status] +
       '</span></span><span class="subtle">' +
       dateLabel(b.created) +
-      ' · ' +
-      (b.owner ? t('You hosted', 'أنت المنظم') : t('By ', 'تنظيم ') + named(b.host)) +
+      (b.app ? ' · ' + named(b.app) : '') +
       ' · ' +
       b.count +
       t(b.count === 1 ? ' person' : ' people', ' أفراد') +
-      (b.status !== 'open'
+      (b.locked
         ? '<span class="bill-progress">' +
           b.paidCount +
           ' / ' +
-          b.owingCount +
-          t(' paid · ', ' دفعوا · ') +
-          amt(b.outstanding) +
-          t(' left', ' متبقي') +
+          b.owing +
+          t(' paid', ' دفعوا') +
+          (b.outstanding ? ' · ' + amt(b.outstanding) + t(' left', ' متبقي') : '') +
+          (b.extra ? ' · ' + amt(b.extra) + t(' extra', ' زيادة') : '') +
           '</span>'
-        : b.owner && b.received
-          ? '<span class="bill-progress">' + t('Received ', 'تم استلام ') + amt(b.received) + '</span>'
-          : '') +
+        : '') +
       '</span></span><span class="push avatars">' +
       each(b.people, avatar) +
       '</span><span class="tot-col">' +
-      amt(b.owner ? b.total : b.mine) +
-      '<small>' +
-      (b.owner ? t('Bill total', 'الإجمالي') : t('Your share', 'نصيبك')) +
-      '</small></span>' +
+      (b.stage === 'order' ? '' : amt(b.total) + '<small>' + t('Total', 'الإجمالي') + '</small>') +
+      '</span>' +
       icon('chevron-right', 18) +
       '</button>'
     );
@@ -518,14 +630,12 @@
       (lastError === 'access' ? signIn('btn primary full') : '') +
       '</p><div class="actions">' +
       button('retry', t('Try again', 'حاول تاني'), 'refresh-cw', 'btn primary') +
-      button('home', t('My bills', 'فواتيري'), 'receipt-text', 'btn light') +
+      button('home', t('My orders', 'طلباتي'), 'receipt-text', 'btn light') +
       '</div></section>';
   }
   function clearReceipt() {
-    if (receiptPhoto) {
-      URL.revokeObjectURL(receiptPhoto);
-      receiptPhoto = '';
-    }
+    for (const url of proofs) URL.revokeObjectURL(url);
+    proofs = [];
   }
   function openRoom(r) {
     clearReceipt();
@@ -533,6 +643,7 @@
     current = 'room';
     if (!r.invite && !byId(activeId)) activeId = r.me;
     if (room.locked) activeId = r.me;
+    wasClosed = !r.invite && C.closed(r);
     render();
   }
   function gotoPath(path, replace = false) {
@@ -547,6 +658,7 @@
     activeId = null;
     offline = false;
     filter = 'all';
+    dish = newDish();
     current = 'loading';
     render();
     payFilter = 'all';
@@ -559,74 +671,57 @@
         const key = 'guest-' + code;
         device = safeStorage.get(key);
         if (!device || !/^[0-9a-f]{32}$/.test(device)) {
-          device = Array.from(crypto.getRandomValues(new Uint8Array(16)), (v) =>
-            v.toString(16).padStart(2, '0'),
-          ).join('');
+          device = C.freshId();
           safeStorage.set(key, device);
         }
       } else {
-        const h = await request('/api/home');
+        await loadHome();
         if (id !== epoch) return;
-        historyBills = h.bills;
-        cloudEnabled = !!h.cloud;
-        inbox = h.inbox || null;
-        signed = h.signed;
-        login = h.login || '';
-        logout = h.logout || '';
         if (!signed && code) throw Error('access');
       }
       if (code) {
         const r = await request('/api/bills/' + code);
         if (id !== epoch) return;
         openRoom(r);
-      } else {
-        current = 'home';
-        render();
-        if (location.hash.startsWith('#receipt=')) {
-          const data = SofraImport.decodeHash(location.hash, C);
-          gotoPath('/', true);
-          adoptReceipt(data, 'chat');
-          return;
-        }
-        if (location.hash.startsWith('#review=')) {
-          const key = location.hash.slice(8);
-          gotoPath('/', true);
-          if (!signed) {
-            modal(
-              t('Private receipt draft', 'مسودة خاصة'),
-              '<p>' +
-                t(
-                  'Sign in with the same ChatGPT account to see your draft on the home page.',
-                  'سجّل بنفس حساب ChatGPT عشان تشوف المسودة في الصفحة الرئيسية.',
-                ) +
-                '</p>' +
-                signIn('btn primary full'),
-            );
-          } else if (inbox?.code === key) adoptReceipt(inbox.receipt, 'chat', key);
-          else
-            notify(
-              t(
-                'Draft unavailable. Check the host account or send a fresh draft.',
-                'المسودة مش موجودة. راجع حساب المنظم أو ابعت مسودة جديدة.',
-              ),
-              true,
-            );
-          return;
-        }
-        if (signed && !code) {
-          try {
-            const saved = sessionStorage.getItem('sofra:resume');
-            if (saved) {
-              sessionStorage.removeItem('sofra:resume');
-              const resume = JSON.parse(saved);
-              if (resume.until > Date.now()) {
-                startEditor();
-                draft = resume.draft;
-                editor();
-              }
+        return;
+      }
+      current = 'home';
+      render();
+      const auth = location.hash.match(/^#auth=(\w+)$/)?.[1];
+      if (auth) {
+        gotoPath('/', true);
+        modal(
+          t('Could not sign in', 'تعذر تسجيل الدخول'),
+          '<p>' +
+            (auth === 'denied'
+              ? t(
+                  'That Google account isn’t on the approved list. Ask the owner to add your email.',
+                  'حساب جوجل ده مش في القايمة المسموح بيها. اطلب من صاحب الموقع يضيف إيميلك.',
+                )
+              : auth === 'setup'
+                ? t(
+                    'Google sign-in isn’t set up on this site yet. See the setup guide.',
+                    'تسجيل الدخول بجوجل لسه مش متظبط. راجع دليل الإعداد.',
+                  )
+                : t('Google sign-in didn’t finish. Try again.', 'تسجيل الدخول ماكملش. حاول تاني.')) +
+            '</p>' +
+            button('close', t('OK', 'تمام'), 'check', 'btn primary full'),
+        );
+        return;
+      }
+      if (signed) {
+        try {
+          const saved = sessionStorage.getItem('sofra:resume');
+          if (saved) {
+            sessionStorage.removeItem('sofra:resume');
+            const resume = JSON.parse(saved);
+            if (resume.until > Date.now()) {
+              startEditor();
+              draft = resume.draft;
+              editor();
             }
-          } catch {}
-        }
+          }
+        } catch {}
       }
     } catch (e) {
       if (id === epoch) {
@@ -636,47 +731,55 @@
       }
     }
   }
+  async function loadHome() {
+    const h = await request('/api/home');
+    historyBills = h.bills;
+    people = h.people;
+    loose = h.loose;
+    cloudEnabled = !!h.scan;
+    signed = h.signed;
+    login = signed ? '' : '/auth/login';
+    logout = signed ? '/auth/logout' : '';
+  }
   function startDemo(data) {
     epoch++;
     close();
     activeId = 0;
     offline = false;
+    dish = newDish();
     if (data) {
       demo = C.create('DEMO000001', data, 'demo');
       demo.pay = '';
     } else {
-      const items = [
-        [t('Foul sandwich', 'ساندوتش فول'), 3, 9000],
-        [t('Taameya sandwich', 'ساندوتش طعمية'), 4, 10000],
-        [t('Cheese omelette', 'أومليت بالجبنة'), 2, 10000],
-        [t('Mint tea', 'شاي بالنعناع'), 4, 6000],
-        [t('Fries to share', 'بطاطس للمشاركة'), 1, 4400, true],
-      ].map(([name, qty, amount, shared]) => ({ name, qty, amount, shared }));
-      demo = C.create(
+      demo = C.createRound(
         'DEMO000001',
-        {
-          name: names[0],
-          title: t('Office breakfast', 'فطار المكتب'),
-          items,
-          fees: { delivery: 2800, service: 0, tax: 5600, discount: 0 },
-          mode: 'equal',
-        },
+        { name: names[0], title: t('Office breakfast', 'فطار المكتب'), app: 'Talabat', closes: null },
         'demo',
       );
       names.slice(1).forEach((name) => C.act(demo, 0, { action: 'add', name }));
+      const foul = t('Foul', 'فول');
       [
-        [0, 0, 0, 0, 0],
-        [1, 0, 1, 1, 1],
-        [1, 2, 0, 1, 0],
-        [0, 1, 1, 1, 1],
-      ].forEach((counts, i) => {
-        demo.people[i].counts = counts;
-        demo.people[i].ready = i > 0;
-      });
+        [0, foul, 2],
+        [1, foul, 1, t('no onions', 'من غير بصل')],
+        [1, t('Mint tea', 'شاي بالنعناع'), 1],
+        [2, t('Taameya', 'طعمية'), 1],
+        [3, t('Omelette', 'أومليت'), 1],
+      ].forEach(([id, name, qty, note]) =>
+        C.act(demo, 0, { action: 'order', id, key: C.freshId(), name, qty, note }),
+      );
     }
     openRoom(C.project(demo, 0));
     window.scrollTo(0, 0);
   }
+  const demoCheckout = () => ({
+    items: [
+      [t('Foul sandwich', 'ساندوتش فول'), 3, 9000],
+      [t('Taameya sandwich', 'ساندوتش طعمية'), 1, 3500],
+      [t('Mint tea', 'شاي بالنعناع'), 1, 1500],
+      [t('Fries', 'بطاطس'), 1, 3000],
+    ].map(([name, qty, amount]) => ({ name, qty, amount, shared: false })),
+    fees: { delivery: 3000, service: 0, tax: 0, discount: 2000 },
+  });
   // Receipt review. Monetary inputs are strings only while editing.
   const newItem = () => ({ name: '', qty: '1', amount: '', shared: false, key: null });
   const itemOf = (it, key) => ({ ...it, qty: String(it.qty), key, amount: nstr(it.amount) });
@@ -689,24 +792,26 @@
       'A shared line is divided equally among everyone who picks it.',
       'الصنف المشترك بيتقسم بالتساوي على كل اللي اختاروه.',
     );
-  function startEditor(edit = false) {
+  // mode: '' for a new bill, 'edit' to correct prices, 'checkout' to price an order round.
+  function startEditor(mode = '') {
     epoch++;
-    const b = edit ? room : null;
+    const b = mode ? room : null;
+    const known = mode === 'edit' ? room : mode === 'checkout' && demo ? demoCheckout() : null;
     draft = {
-      edit,
+      edit: mode,
       rev: b?.rev,
       edition: b?.edition,
-      title: b?.title ?? t('Office lunch', 'غدا المكتب'),
+      title: b?.title ?? '',
       name: b?.people[0].name ?? safeStorage.get('name') ?? '',
       pay: b?.pay ?? safeStorage.get('pay') ?? '',
       remember: !!safeStorage.get('name'),
       names: '',
-      items: b ? b.items.map(itemOf) : [newItem()],
+      items: known ? known.items.map((it, i) => itemOf(it, mode === 'edit' ? i : null)) : [newItem()],
       mode: b?.mode || 'equal',
       expected: '',
       scanned: false,
       checked: false,
-      fees: Object.fromEntries(C.feeKeys.map((k) => [k, b?.fees[k] ? nstr(b.fees[k]) : ''])),
+      fees: Object.fromEntries(C.feeKeys.map((k) => [k, known?.fees[k] ? nstr(known.fees[k]) : ''])),
     };
     current = 'create';
     render();
@@ -782,7 +887,12 @@
   }
   function editor() {
     const e = draft.edit;
-    const title = e ? t('Edit bill', 'عدّل الفاتورة') : t('New bill', 'فاتورة جديدة');
+    const pricing = e === 'checkout';
+    const title = pricing
+      ? t('Checkout prices', 'أسعار الدفع')
+      : e
+        ? t('Edit bill', 'عدّل الفاتورة')
+        : t('New bill', 'فاتورة جديدة');
     document.title = title + ' · Sofra';
     main.innerHTML =
       '<div class="wrap subpage"><div class="page-top"><div class="actions">' +
@@ -790,30 +900,32 @@
       '<h1>' +
       title +
       '</h1></div><div class="actions">' +
-      button('scan', t('Scan receipt', 'صوّر الفاتورة'), 'scan-line', 'btn light') +
+      button('scan', t('Read a photo', 'اقرأ صورة'), 'scan-line', 'btn light') +
       button('paste', t('Paste text', 'الصق نص'), 'clipboard-paste', 'btn light') +
       '</div></div>' +
-      '<div class="layout"><div class="stack"><section class="box fields ' +
-      (e ? 'one' : '') +
-      '">' +
-      field(t('Bill name', 'اسم الفاتورة'), inp('title', draft.title, '', 'maxlength="70"')) +
+      '<div class="layout"><div class="stack">' +
       (e
         ? ''
-        : field(
+        : '<section class="box fields">' +
+          field(
+            t('Restaurant or name', 'المطعم أو الاسم'),
+            inp('title', draft.title, t('e.g. Office lunch', 'مثلاً غدا المكتب'), 'maxlength="70"'),
+          ) +
+          field(
             t('Your name', 'اسمك'),
             inp('name', draft.name, t('e.g. Omar', 'مثلاً عمر'), 'maxlength="36" autocomplete="given-name"'),
-          )) +
-      '</section>' +
+          ) +
+          '</section>') +
       receiptBanner() +
-      (draft.scanned && receiptPhoto
+      (draft.scanned && proofs.length
         ? '<details class="box photo scan-proof"><summary>' +
-          t('Compare with receipt', 'قارن بالصورة الأصلية') +
-          '</summary><img class="thumbnail" src="' +
-          esc(receiptPhoto) +
-          '" alt=""></details>'
+          t('Compare with the original', 'قارن بالصورة الأصلية') +
+          '</summary>' +
+          each(proofs, (url) => '<img class="thumbnail" src="' + esc(url) + '" alt="">') +
+          '</details>'
         : '') +
       '<section class="box" id="items"><div class="section-head"><h2>' +
-      t('Order items', 'الأصناف') +
+      (pricing ? t('What you were charged', 'اللي اتحاسبت عليه') : t('Order items', 'الأصناف')) +
       '</h2><span class="currency">EGP</span></div><p class="description">' +
       t(
         'Use the full price for each line. Tap the people icon for a shared dish.',
@@ -869,7 +981,7 @@
           t('I checked the items, quantities and prices.', 'راجعت الأصناف والكميات والأسعار.') +
           '</span></label></div>'
         : '') +
-      (!demo
+      (!demo && !pricing
         ? '<div class="pay-field">' +
           field(
             'InstaPay <span class="optional">' + t('Optional', 'اختياري') + '</span>',
@@ -915,14 +1027,20 @@
       '<div class="error" role="alert"></div>' +
       button(
         'save',
-        e ? t('Save changes', 'حفظ التعديلات') : t('Create bill', 'إنشاء فاتورة'),
+        pricing
+          ? t('Match to orders', 'طابق مع الطلبات')
+          : e
+            ? t('Save changes', 'حفظ التعديلات')
+            : t('Create bill', 'إنشاء فاتورة'),
         e ? 'check' : 'plus',
         'btn primary big full',
       ) +
       '<small class="center">' +
-      (e
-        ? t('Selections stay linked to the same items.', 'الاختيارات هتفضل مرتبطة بنفس الأصناف.')
-        : t('You’ll get a link and QR code to share.', 'هتاخد رابط وكود QR للمشاركة.')) +
+      (pricing
+        ? t('You’ll check the matches before anyone sees an amount.', 'هتراجع المطابقة قبل ما حد يشوف مبلغ.')
+        : e
+          ? t('Selections stay linked to the same items.', 'الاختيارات هتفضل مرتبطة بنفس الأصناف.')
+          : t('You’ll get a link and QR code to share.', 'هتاخد رابط وكود QR للمشاركة.')) +
       '</small></aside></div></div>';
     sumDraft();
   }
@@ -999,54 +1117,28 @@
   }
   async function saveBill(sure = false) {
     const data = fromDraft();
+    if (draft.edit === 'checkout') Object.assign(data, { title: room.title, pay: '' });
     const cfg = C.config(data);
     if (!draft.edit) C.need(C.clean(data.name), 'name');
-    const expected = C.money(draft.expected),
-      total =
-        cfg.items.reduce((n, x) => n + x.amount, 0) +
-        cfg.fees.delivery +
-        cfg.fees.service +
-        cfg.fees.tax -
-        cfg.fees.discount;
-    if (draft.scanned)
-      C.need(
-        SofraImport.checks(
-          draft,
-          cfg.items.reduce((s, it) => s + it.amount, 0),
-          total,
-          C,
-        ).ok,
-        'reviewReceipt',
-      );
+    const food = cfg.items.reduce((n, x) => n + x.amount, 0),
+      expected = C.money(draft.expected),
+      total = food + cfg.fees.delivery + cfg.fees.service + cfg.fees.tax - cfg.fees.discount;
+    if (draft.scanned) C.need(SofraImport.checks(draft, food, total, C).ok, 'reviewReceipt');
     if (!sure && expected !== null && expected !== total) {
       modal(
         t('Totals differ', 'الإجمالي مختلف'),
-        '<p>' +
-          t('Receipt reader', 'قراءة الفاتورة') +
-          ' ' +
-          amt(expected) +
-          '<br>' +
-          t('Your edited bill', 'إجماليك بعد المراجعة') +
-          ' ' +
-          amt(total) +
-          '</p>' +
-          button('close', t('Review items', 'راجع الأصناف'), 'pen-line', 'btn light full') +
-          button(
-            'acceptTotal',
-            t('Use edited total', 'استخدم الإجمالي المعدّل'),
-            'check',
-            'btn primary full',
-          ),
+        row(t('Printed total', 'الإجمالي المطبوع'), amt(expected)) +
+          row(t('Your items and fees', 'الأصناف والمصاريف'), amt(total)) +
+          button('close', t('Review items', 'راجع الأصناف'), 'pen-line', 'btn primary full') +
+          button('acceptTotal', t('Use my total', 'استخدم إجماليّ'), 'check', 'btn light full'),
       );
       return;
     }
     close();
     if (draft.edit) {
-      const r = await post({ action: 'edit', bill: data, rev: draft.rev });
-      if (!r) return;
+      const r = await post({ action: draft.edit, bill: data, rev: draft.rev });
       openRoom(r);
       window.scrollTo(0, 0);
-      notify(t('Bill updated', 'تم التعديل'));
       return;
     }
     if (!signed) {
@@ -1055,32 +1147,17 @@
         sessionStorage.setItem('sofra:resume', JSON.stringify({ until: Date.now() + 900000, draft }));
         stored = true;
       } catch {}
-      modal(
-        t('Sign in to host', 'سجّل الدخول كمنظم'),
-        '<p>' +
-          t(
-            'Only the host signs in to save bills and confirm payments.',
-            'المنظم بس بيسجّل دخوله لحفظ الفواتير وتأكيد المدفوعات.',
-          ) +
-          '</p>' +
-          (stored
-            ? ''
-            : '<p>' +
-              t(
-                'Save a copy of your items first. This browser can’t keep a draft.',
-                'احتفظ بنسخة من الطلب. المتصفح مش قادر يحفظ المسودة.',
-              ) +
-              '</p>') +
-          signIn('btn primary full'),
+      askSignIn(
+        stored
+          ? ''
+          : t(
+              'Copy your items first. This browser can’t keep a draft.',
+              'انسخ الأصناف الأول. المتصفح مش قادر يحفظ المسودة.',
+            ),
       );
       return;
     }
     const r = await request('/api/bills', data);
-    if (draft.importCode) {
-      const code = draft.importCode;
-      request('/api/dismiss', { code }).catch(() => {});
-      if (inbox?.code === code) inbox = null;
-    }
     safeStorage.set('name', draft.remember ? data.name : '');
     safeStorage.set('pay', draft.remember ? cfg.pay : '');
     gotoPath('/#b=' + r.code);
@@ -1089,6 +1166,642 @@
     openRoom(r);
     window.scrollTo(0, 0);
     inviteModal();
+  }
+  function askSignIn(note = '') {
+    modal(
+      t('Sign in to host', 'سجّل الدخول كمنظم'),
+      '<p>' +
+        t(
+          'Only the host signs in, with an approved Google account. Guests just open your link.',
+          'المنظم بس بيسجّل دخوله بحساب جوجل مسموح بيه. الباقي بيفتحوا الرابط على طول.',
+        ) +
+        (note ? '<br>' + note : '') +
+        '</p>' +
+        signIn('btn primary full'),
+    );
+  }
+  // Order rounds
+  const APPS = () => [t('Restaurant app', 'تطبيق المطعم'), 'Talabat', 'Breadfast', 'elmenus'];
+  const newDish = () => ({
+    name: '',
+    qty: '1',
+    note: '',
+    backup: '',
+    key: C.freshId(),
+    person: null,
+  });
+  const optional = () => ' <span class="optional">' + t('Optional', 'اختياري') + '</span>';
+  function roundForm(edit = false) {
+    if (!edit && !signed) return askSignIn();
+    modal(
+      edit ? t('Order details', 'تفاصيل الطلب') : t('Start an order', 'ابدأ طلب'),
+      field(
+        t('Restaurant', 'المطعم'),
+        '<input id="rTitle" dir="auto" maxlength="70" value="' + esc(edit ? room.title : '') + '">',
+      ) +
+        field(
+          t('Ordering from', 'هتطلب من') + optional(),
+          '<input id="rApp" dir="auto" maxlength="40" list="apps" value="' +
+            esc(edit ? room.app : '') +
+            '" placeholder="Talabat"><datalist id="apps">' +
+            each(APPS(), (a) => '<option value="' + esc(a) + '">') +
+            '</datalist>',
+          t('You can set this later.', 'ممكن تحدده بعدين.'),
+        ) +
+        (edit
+          ? ''
+          : field(t('Close ordering', 'قفل الطلب'), deadlineSelect()) +
+            field(
+              t('Your name', 'اسمك'),
+              '<input id="rName" dir="auto" maxlength="36" value="' +
+                esc(safeStorage.get('name') || '') +
+                '">',
+            )) +
+        field(
+          'InstaPay' + optional(),
+          '<input id="rPay" dir="ltr" maxlength="450" autocomplete="off" autocorrect="off" spellcheck="false" value="' +
+            esc(edit ? room.pay : safeStorage.get('pay') || '') +
+            '">',
+          t(
+            'Your ipn.eg link or @instapay address. Leave blank for cash.',
+            'رابط ipn.eg أو عنوانك المنتهي بـ ‎@instapay. سيبه فاضي للكاش.',
+          ),
+        ) +
+        (edit || !people.length
+          ? ''
+          : '<details class="known"><summary>' +
+            t('Add people you know', 'أضف ناس تعرفهم') +
+            '</summary><div class="chips">' +
+            each(
+              people,
+              (p) =>
+                '<label class="chip"><input type="checkbox" name="known" value="' +
+                p.id +
+                '"><bdi>' +
+                esc(p.name) +
+                '</bdi></label>',
+            ) +
+            '</div></details>') +
+        button(
+          edit ? 'saveInfo' : 'createRound',
+          edit ? t('Save', 'احفظ') : t('Create and share', 'أنشئ وشارك'),
+          'check',
+          'btn primary big full',
+        ),
+    );
+    modalRev = room?.rev;
+  }
+  const deadlineSelect = () =>
+    '<select id="rCloses" class="wide"><option value="">' +
+    t('When I close it', 'لما أقفله أنا') +
+    '</option>' +
+    each(
+      [
+        [15, t('In 15 minutes', 'بعد ربع ساعة')],
+        [30, t('In 30 minutes', 'بعد نص ساعة')],
+        [45, t('In 45 minutes', 'بعد ٤٥ دقيقة')],
+        [60, t('In 1 hour', 'بعد ساعة')],
+        [120, t('In 2 hours', 'بعد ساعتين')],
+      ],
+      ([m, label]) => '<option value="' + m + '">' + label + '</option>',
+    ) +
+    '</select>';
+  const chosenDeadline = () => {
+    const m = Number($('#rCloses')?.value);
+    return m ? Date.now() + m * 60000 : null;
+  };
+  async function createRound() {
+    const data = {
+      title: $('#rTitle').value,
+      app: $('#rApp').value,
+      name: $('#rName').value,
+      pay: $('#rPay').value,
+      closes: chosenDeadline(),
+    };
+    C.need(C.clean(data.title), 'title');
+    const known = [...document.querySelectorAll('[name=known]:checked')].map((x) =>
+      people.find((p) => p.id === x.value),
+    );
+    data.names = known.map((p) => p.name);
+    let r = await request('/api/rounds', data);
+    safeStorage.set('name', C.clean(data.name));
+    safeStorage.set('pay', r.pay);
+    gotoPath('/#b=' + r.code);
+    demo = null;
+    activeId = 0;
+    dish = newDish();
+    close();
+    openRoom(r);
+    for (const [i, p] of known.entries()) {
+      try {
+        r = await post({ action: 'contact', id: i + 1, contact: p.id });
+        openRoom(r);
+      } catch {}
+    }
+    window.scrollTo(0, 0);
+    inviteModal();
+  }
+  const clock = (at) =>
+    new Date(at).toLocaleTimeString(ar ? 'ar-EG' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
+  const statusOf = (c) =>
+    room.locked
+      ? c.settled
+        ? 'settled'
+        : 'collecting'
+      : { order: 'ordering', match: 'matching', open: 'open' }[room.stage];
+  function roomHead(c) {
+    const r = room,
+      host = isHost(),
+      me = byId(myId()),
+      status = statusOf(c);
+    document.title = r.title + ' · Sofra';
+    return (
+      (demo ? demoBanner() : '') +
+      '<div id="conn" ' +
+      (offline ? '' : 'hidden') +
+      ' class="note warning">' +
+      icon('wifi') +
+      t('Offline · Reconnecting to Sofra…', 'الاتصال انقطع. بنحاول نتصل تاني…') +
+      '</div><div class="page-top room-head"><div><div class="line"><h1>' +
+      named(r.title) +
+      '</h1><span class="pill ' +
+      status +
+      '">' +
+      titles()[status] +
+      '</span></div><div class="hosted">' +
+      avatar(me) +
+      '<span>' +
+      named(me.name) +
+      (host ? t(' · Host', ' · المنظم') : t(' · Hosted by ', ' · تنظيم ') + named(r.people[0].name)) +
+      '</span>' +
+      (r.app ? '<span class="sep"></span>' + named(r.app) : '') +
+      (c.total ? '<span class="sep"></span>' + amt(c.total) : '') +
+      '</div></div><div class="actions">' +
+      (host ? button('share', t('Invite', 'مشاركة'), 'share-2', 'btn primary') : '') +
+      (host ? tool('manage', t('Manage', 'إدارة'), 'ellipsis', '', 'tool framed') : '') +
+      '</div></div>'
+    );
+  }
+  function closingNote() {
+    const r = room,
+      shut = C.closed(r);
+    if (r.stage !== 'order') return '';
+    return (
+      '<div class="note ' +
+      (shut ? 'warning' : '') +
+      '">' +
+      icon(shut ? 'lock' : 'clock-3') +
+      '<span>' +
+      (shut
+        ? t('Ordering is closed.', 'الطلب اتقفل.')
+        : r.closes
+          ? t('Ordering closes at ', 'الطلب بيقفل الساعة ') + clock(r.closes)
+          : t('Ordering is open until the host closes it.', 'الطلب مفتوح لحد ما المنظم يقفله.')) +
+      '</span></div>'
+    );
+  }
+  const lineText = (o) =>
+    '<span><b dir="ltr">' +
+    o.qty +
+    ' ×</b> ' +
+    named(o.name) +
+    (o.note ? '<small>' + named(o.note) + '</small>' : '') +
+    (o.backup ? '<small>' + t('Or: ', 'أو: ') + named(o.backup) + '</small>' : '') +
+    '</span>';
+  function orderLists() {
+    const r = room,
+      host = isHost(),
+      can = r.stage === 'order' && (host || !C.closed(r));
+    return (
+      closingNote() +
+      '<section class="box"><h2>' +
+      t('Everyone’s order', 'طلبات الكل') +
+      '</h2>' +
+      each(r.people, (p) => {
+        const mine = r.orders.filter((o) => o.person === p.id);
+        const edit = can && (host || p.id === myId());
+        return (
+          '<div class="diner"><div class="person">' +
+          avatar(p) +
+          '<div class="list-copy"><div class="line"><b>' +
+          named(p.name) +
+          '</b>' +
+          (p.id === 0 ? hostTag() : '') +
+          '</div>' +
+          (mine.length ? '' : '<small>' + t('Nothing yet', 'لسه مطلبش') + '</small>') +
+          '</div>' +
+          (host && p.id
+            ? '<span class="push"></span>' +
+              tool('person', t('Manage ', 'إدارة ') + p.name, 'ellipsis', 'data-i="' + p.id + '"')
+            : '') +
+          '</div>' +
+          (mine.length
+            ? '<div class="dishes">' +
+              each(
+                mine,
+                (o) =>
+                  '<div class="dish">' +
+                  lineText(o) +
+                  (edit
+                    ? '<span class="actions">' +
+                      tool('editDish', t('Edit ', 'تعديل ') + o.name, 'pencil', 'data-key="' + o.id + '"') +
+                      tool('dropDish', t('Remove ', 'حذف ') + o.name, 'x', 'data-key="' + o.id + '"') +
+                      '</span>'
+                    : can
+                      ? button(
+                          'sameDish',
+                          t('Same for me', 'زيه ليا'),
+                          'plus',
+                          'btn compact simple',
+                          'data-key="' + o.id + '"',
+                        )
+                      : '') +
+                  '</div>',
+              ) +
+              '</div>'
+            : '') +
+          '</div>'
+        );
+      }) +
+      '</section>'
+    );
+  }
+  function estimates() {
+    const key = C.nameKey(dish.name);
+    if (!key || !room.known) return '';
+    const hits = room.known.filter((k) => C.likeness(key, k.item) >= 0.9);
+    const here = hits.filter((k) => k.app === room.app);
+    return each(
+      (here.length ? here : hits).slice(0, 3),
+      (k, i) =>
+        (i ? ' · ' : t('Last time: ', 'آخر مرة: ')) +
+        named(k.name) +
+        ' ' +
+        t('about ', 'حوالي ') +
+        amt(k.amount) +
+        (k.app ? ' (' + named(k.app) + ')' : ''),
+    );
+  }
+  function dishForm() {
+    const host = isHost(),
+      editing = room.orders.some((o) => o.id === dish.key);
+    if (!host && C.closed(room)) return '';
+    const box = (k, label, max, ph, extra = '') =>
+      field(
+        label,
+        '<input data-dish="' +
+          k +
+          '" dir="auto" maxlength="' +
+          max +
+          '" autocomplete="off" value="' +
+          esc(dish[k]) +
+          '" placeholder="' +
+          ph +
+          '" ' +
+          extra +
+          '>',
+      );
+    return (
+      '<section class="box" id="dishForm"><h2>' +
+      (editing ? t('Edit dish', 'عدّل الصنف') : t('Add what you want', 'اكتب عايز إيه')) +
+      '</h2>' +
+      (host && room.people.length > 1
+        ? field(
+            t('For', 'لمين'),
+            '<select id="dishFor" class="wide" ' +
+              (editing ? 'disabled' : '') +
+              '>' +
+              each(
+                room.people,
+                (p) =>
+                  '<option value="' +
+                  p.id +
+                  '" ' +
+                  (p.id === (dish.person ?? myId()) ? 'selected' : '') +
+                  '>' +
+                  esc(p.name) +
+                  '</option>',
+              ) +
+              '</select>',
+          )
+        : '') +
+      '<div class="dish-inputs">' +
+      box('name', t('Dish', 'الصنف'), 90, t('e.g. Foul with tahini', 'مثلاً فول بالطحينة'), 'list="known"') +
+      box('qty', t('Qty', 'العدد'), 2, '1', 'inputmode="numeric"') +
+      '</div><datalist id="known">' +
+      each([...new Set((room.known || []).map((k) => k.name))], (n) => '<option value="' + esc(n) + '">') +
+      '</datalist><small id="estimate">' +
+      estimates() +
+      '</small>' +
+      box('note', t('Notes', 'ملاحظات') + optional(), 140, t('e.g. no onions', 'مثلاً من غير بصل')) +
+      box(
+        'backup',
+        t('If it’s unavailable', 'لو مش موجود') + optional(),
+        90,
+        t('A second choice', 'اختيار تاني'),
+      ) +
+      button(
+        'saveDish',
+        editing ? t('Save dish', 'احفظ الصنف') : t('Add to order', 'أضف للطلب'),
+        editing ? 'check' : 'plus',
+        'btn primary full',
+      ) +
+      (editing ? button('newDish', t('Cancel', 'إلغاء'), '', 'btn simple full') : '') +
+      '<div class="error" role="alert"></div></section>'
+    );
+  }
+  // One list to read out or type into the delivery app.
+  function combined() {
+    const groups = new Map();
+    for (const o of room.orders) {
+      const k = C.nameKey(o.name),
+        g = groups.get(k) || { name: o.name, qty: 0, extras: [] };
+      g.qty += o.qty;
+      if (o.note || o.backup) g.extras.push(o);
+      groups.set(k, g);
+    }
+    return [...groups.values()];
+  }
+  const combinedText = () =>
+    room.title +
+    '\n' +
+    each(
+      combined(),
+      (g) =>
+        '\n' +
+        g.qty +
+        ' × ' +
+        g.name +
+        each(
+          g.extras,
+          (o) =>
+            '\n   ' +
+            byId(o.person).name +
+            (o.qty > 1 ? ' (' + o.qty + ')' : '') +
+            ': ' +
+            [o.note, o.backup && t('or ', 'أو ') + o.backup].filter(Boolean).join(' · '),
+        ),
+    );
+  function orderPanel() {
+    const list = combined(),
+      shut = C.closed(room);
+    return (
+      '<section class="box host-panel"><h3>' +
+      t('List to order', 'القايمة المجمّعة') +
+      '</h3>' +
+      (list.length
+        ? each(
+            list,
+            (g) =>
+              '<div class="dish"><span><b dir="ltr">' +
+              g.qty +
+              ' ×</b> ' +
+              named(g.name) +
+              each(
+                g.extras,
+                (o) =>
+                  '<small>' +
+                  named(byId(o.person).name) +
+                  ': ' +
+                  [o.note && named(o.note), o.backup && t('or ', 'أو ') + named(o.backup)]
+                    .filter(Boolean)
+                    .join(' · ') +
+                  '</small>',
+              ) +
+              '</span></div>',
+          ) + button('copyList', t('Copy list', 'انسخ القايمة'), 'copy', 'btn light full')
+        : '<p>' +
+          t('Dishes appear here as people add them.', 'الأصناف هتظهر هنا أول ما الناس تضيفها.') +
+          '</p>') +
+      (shut
+        ? button('reopen', t('Reopen ordering', 'افتح الطلب تاني'), 'lock-open', 'btn light full')
+        : button('closeNow', t('Close ordering', 'اقفل الطلب'), 'lock', 'btn light full')) +
+      button(
+        'checkout',
+        t('I ordered · Add prices', 'طلبت · أضف الأسعار'),
+        'receipt-text',
+        'btn primary full',
+        list.length ? '' : 'disabled',
+      ) +
+      '<small>' +
+      t('Add prices from the app’s checkout after you order.', 'أضف الأسعار من صفحة الدفع بعد ما تطلب.') +
+      '</small></section>'
+    );
+  }
+  function orderPage(quiet = false) {
+    const host = isHost();
+    // While someone is typing, refresh the lists around the form and leave the form alone.
+    if (quiet && $('#orderLists') && !!$('#dishForm') === (host || !C.closed(room))) {
+      $('#orderLists').innerHTML = orderLists();
+      if ($('#orderPanel')) $('#orderPanel').innerHTML = orderPanel();
+      if ($('#guestMoney')) $('#guestMoney').innerHTML = guestMoney();
+      return;
+    }
+    main.innerHTML =
+      '<div class="wrap subpage rounds">' +
+      roomHead(C.calc(room)) +
+      '<div class="layout"><div class="stack">' +
+      dishForm() +
+      '<div id="orderLists" class="stack">' +
+      orderLists() +
+      '</div></div><div class="stack sticky">' +
+      (host
+        ? '<div id="orderPanel">' + orderPanel() + '</div>'
+        : '<div id="guestMoney">' + guestMoney() + '</div>') +
+      '</div></div></div>';
+  }
+  function waitPage() {
+    main.innerHTML =
+      '<div class="wrap subpage rounds">' +
+      roomHead(C.calc(room)) +
+      '<div class="stack"><div class="note">' +
+      icon('clock-3') +
+      '<span>' +
+      named(room.people[0].name) +
+      t(
+        ' is adding the real prices. Your amount appears here when it’s final.',
+        ' بيضيف الأسعار الحقيقية. نصيبك هيظهر هنا لما يثبت.',
+      ) +
+      '</span></div>' +
+      orderLists() +
+      guestMoney() +
+      '</div></div>';
+  }
+  function matchPage() {
+    const r = room,
+      c = C.calc(r);
+    main.innerHTML =
+      '<div class="wrap subpage rounds">' +
+      roomHead(c) +
+      '<div class="layout"><div class="stack">' +
+      (r.unmatched.length
+        ? '<section class="box needs"><h2>' +
+          t('Needs you', 'محتاج مراجعتك') +
+          ' <span class="light-num">' +
+          r.unmatched.length +
+          '</span></h2><p class="description">' +
+          t(
+            'Choose which charged item each one is, or mark it as not received.',
+            'اختار كل طلب يبقى أنهي سطر، أو علّم إنه ماوصلش.',
+          ) +
+          '</p>' +
+          each(r.unmatched, (o) => {
+            const order = [...o.maybe, ...r.items.map((_, i) => i).filter((i) => !o.maybe.includes(i))];
+            const free = (i) => r.items[i].shared || c.remaining[i];
+            const first = o.maybe.find(free);
+            return (
+              '<div class="need"><b>' +
+              named(byId(o.person).name) +
+              '</b><div class="dish">' +
+              lineText(o) +
+              '</div><div class="actions"><select id="pick-' +
+              o.id +
+              '" aria-label="' +
+              t('Charged item', 'سطر الفاتورة') +
+              '"><option value="">' +
+              t('Choose an item…', 'اختار صنف…') +
+              '</option>' +
+              each(
+                order,
+                (i) =>
+                  '<option value="' +
+                  i +
+                  '" ' +
+                  (free(i) ? '' : 'disabled ') +
+                  (i === first ? 'selected' : '') +
+                  '>' +
+                  esc(r.items[i].name) +
+                  ' · ' +
+                  plain(Math.round(r.items[i].amount / r.items[i].qty)) +
+                  '</option>',
+              ) +
+              '</select>' +
+              button(
+                'assign',
+                t('Match', 'طابق'),
+                'check',
+                'btn primary compact',
+                'data-key="' + o.id + '"',
+              ) +
+              button(
+                'gone',
+                t('Not received', 'ماوصلش'),
+                '',
+                'btn light compact',
+                'data-key="' + o.id + '"',
+              ) +
+              '</div></div>'
+            );
+          }) +
+          '</section>'
+        : '') +
+      '<section class="box"><div class="section-head"><h2>' +
+      t('Charged items', 'سطور الفاتورة') +
+      '</h2><span class="count">' +
+      (c.left ? c.left + t(' left', ' متبقي') : t('All assigned', 'تم التوزيع')) +
+      '</span></div>' +
+      each(r.items, (it, i) => matchLine(it, i, c)) +
+      '</section></div><div class="stack sticky">' +
+      matchPanel(c) +
+      '</div></div></div>';
+  }
+  function matchLine(it, i, c) {
+    const r = room,
+      typed = r.orders.filter((o) => r.links[o.id] === i && C.nameKey(o.name) !== C.nameKey(it.name)),
+      rest = r.people.filter((p) => !p.counts[i]),
+      at = (p, d) => 'data-i="' + i + '" data-d="' + d + '" data-p="' + p.id + '" ';
+    return (
+      '<div class="match-line"><div class="dish"><span><b dir="ltr">' +
+      it.qty +
+      ' ×</b> ' +
+      named(it.name) +
+      (c.remaining[i]
+        ? '<small class="orange">' +
+          (it.shared
+            ? t('Choose who shares it', 'اختار مين بيشارك')
+            : c.remaining[i] + t(' not assigned', ' من غير صاحب')) +
+          '</small>'
+        : '') +
+      each(
+        typed,
+        (o) =>
+          '<small>' +
+          named(byId(o.person)?.name) +
+          t(' wrote “', ' كتب «') +
+          named(o.name) +
+          t('”', '»') +
+          '</small>',
+      ) +
+      '</span><b>' +
+      price(it.amount) +
+      '</b></div>' +
+      each(r.people, (p) =>
+        p.counts[i]
+          ? '<div class="who">' +
+            avatar(p) +
+            named(p.name) +
+            '<span class="push"></span>' +
+            (it.shared
+              ? tool('delta', t('Remove ', 'حذف ') + p.name, 'x', at(p, -1))
+              : '<div class="stepper on" dir="ltr">' +
+                tool('delta', t('One less for ', 'أقل لـ ') + p.name, 'minus', at(p, -1)) +
+                '<b>' +
+                p.counts[i] +
+                '</b>' +
+                tool(
+                  'delta',
+                  t('One more for ', 'أكتر لـ ') + p.name,
+                  'plus',
+                  at(p, 1) + (c.remaining[i] ? '' : 'disabled'),
+                ) +
+                '</div>') +
+            '</div>'
+          : '',
+      ) +
+      '<div class="actions line-tools">' +
+      (rest.length && (it.shared || c.remaining[i])
+        ? '<select data-who="' +
+          i +
+          '" aria-label="' +
+          t('Add a person to ', 'أضف شخص لـ ') +
+          esc(it.name) +
+          '"><option value="">' +
+          t('Add person…', 'أضف شخص…') +
+          '</option>' +
+          each(rest, (p) => '<option value="' + p.id + '">' + esc(p.name) + '</option>') +
+          '</select>'
+        : '') +
+      button(
+        'shareLine',
+        it.shared ? t('Shared', 'مشترك') : t('Share it', 'خليه مشترك'),
+        'users',
+        'btn compact ' + (it.shared ? 'outline' : 'simple'),
+        'data-i="' + i + '" aria-pressed="' + it.shared + '"',
+      ) +
+      '</div></div>'
+    );
+  }
+  function matchPanel(c) {
+    const ok = !c.left && !room.unmatched.length;
+    return (
+      '<section class="box host-panel"><h3>' +
+      t('Final check', 'المراجعة الأخيرة') +
+      '</h3>' +
+      row(t('Food', 'الأكل'), price(c.subtotal)) +
+      each(C.feeKeys, (k) =>
+        room.fees[k] ? row(fees()[k], price(room.fees[k] * (k === 'discount' ? -1 : 1))) : '',
+      ) +
+      row(t('Total', 'الإجمالي'), amt(c.total), 'grand') +
+      button('review', t('Review shares', 'راجع الأنصبة'), 'lock', 'btn primary full', ok ? '' : 'disabled') +
+      '<small>' +
+      (ok
+        ? t('Nobody sees an amount until you approve.', 'محدش هيشوف مبلغ غير لما توافق.')
+        : t('Match every order and assign every item first.', 'طابق كل الطلبات ووزّع كل السطور الأول.')) +
+      '</small>' +
+      button('edit', t('Fix prices', 'صحّح الأسعار'), 'pen-line', 'btn light full') +
+      button('collectAsk', t('Back to ordering', 'ارجع لجمع الطلبات'), 'rotate-ccw', 'btn simple full') +
+      '</section>'
+    );
   }
   const sampleText = () =>
     t(
@@ -1277,7 +1990,6 @@
     C.need(d.items.length, 'items');
     draft.scanned = !!previewImage;
     draft.source = draft.scanned ? 'device' : '';
-    draft.importCode = '';
     draft.incomplete = d.expected === null;
     draft.expectedSubtotal = nstr(d.printedSubtotal);
     draft.requireSubtotal = d.printedSubtotal !== null;
@@ -1297,7 +2009,7 @@
     draft.expected = nstr(d.expected);
     draft.fees = Object.fromEntries(C.feeKeys.map((k) => [k, nstr(d.fees[k]) || '']));
     clearReceipt();
-    receiptPhoto = previewImage;
+    proofs = previewImage ? [previewImage] : [];
     previewImage = '';
     close();
     editor();
@@ -1310,105 +2022,71 @@
     );
   }
   let cloudEnabled = false,
-    inbox = null,
     cloudRequest = null,
     photoMode = 'device';
-  function inboxCard() {
-    if (!signed || !inbox) return '';
-    return (
-      '<section class="box scan-inbox"><div><h2>' +
-      t('Receipt from ChatGPT', 'فاتورة من ChatGPT') +
-      '</h2><small>' +
-      inbox.receipt.items.length +
-      t(' items · Private draft · ', ' أصناف · مسودة خاصة · ') +
-      timeLabel(inbox.created) +
-      '</small></div><div class="actions">' +
-      button('reviewInbox', t('Review draft', 'راجع المسودة'), 'receipt-text', 'btn primary') +
-      button('discardAsk', t('Dismiss', 'إزالة'), '', 'btn simple') +
-      '</div></section>'
-    );
-  }
   const promptText =
-    'Read this Egyptian receipt visually. Keep all Arabic item names and quantities exactly as shown. Read each card separately. Count badges are quantities, not prices. Ignore loyalty point counts. Return only plain text with one line per item in the format quantity|name|line total in EGP. Then use separate lines for any printed amounts in the format Subtotal|value, Delivery|value, Service|value, Tax|value, Discount|positive value, Total|value. Never calculate a missing printed total. Only use digits and decimal points for numbers. Skip absent charges. No header, bullets or currency labels.';
+    'Read the attached Egyptian food order. All images show the same order, so list a row once if two screenshots overlap. Keep Arabic item names and quantities exactly as shown, and include a chosen size or paid extra in the name. Count badges are quantities, not prices. Ignore loyalty points. Return only plain text with one line per item in the format quantity|name|line total in EGP. Then use separate lines for any printed amounts in the format Subtotal|value, Delivery|value, Service|value, Tax|value, Discount|positive value, Total|value. Never calculate a missing printed total. Use only digits and decimal points for numbers. Skip absent charges. No header, bullets or currency labels.';
   function scanMenu() {
-    const description = cloudEnabled
-      ? t(
-          'Use the full photo to read Arabic and English receipts. Sofra sends it to OpenAI for this scan. API usage is billed to the host.',
-          'اقرأ الفاتورة عربي أو إنجليزي. سفرة هتبعت الصورة إلى OpenAI للقراءة. تكلفة الاستخدام على المنظم.',
-        )
-      : t(
-          'Connect Sofra in ChatGPT, attach your receipt there and ask “Send this receipt to Sofra.” Sign in here with the same account. You can also paste a result without connecting.',
-          'اربط سفرة بـ ChatGPT، وابعت له صورة الفاتورة واطلب منه «ابعت الفاتورة لسفرة». سجّل هنا بنفس الحساب. تقدر كمان تلصق النتيجة من غير ربط.',
-        );
     modal(
-      t('Scan receipt', 'قراءة الفاتورة'),
+      t('Add the prices', 'أضف الأسعار'),
       '<div class="ai-choice"><div class="ai-title">' +
         icon('scan-line', 24) +
         '<h3>' +
-        (cloudEnabled
-          ? t('AI photo scan', 'قراءة بالذكاء الاصطناعي')
-          : t('Scan with ChatGPT', 'اقرأ مع ChatGPT')) +
+        t('App screenshots', 'صور من التطبيق') +
         '</h3></div><p>' +
-        description +
+        (cloudEnabled
+          ? t(
+              'Choose up to 4 screenshots of the checkout. They’re sent to Claude to be read. Hide your address first.',
+              'اختار لحد ٤ صور من صفحة الدفع. هتتبعت لـ Claude للقراءة. اخفي عنوانك الأول.',
+            )
+          : t(
+              'Send the screenshots to Claude with our request, then paste the reply here.',
+              'ابعت الصور لـ Claude مع الطلب الجاهز، والصق الرد هنا.',
+            )) +
         '</p>' +
         (cloudEnabled
-          ? button(
-              'pickCloud',
-              t('Choose photo for AI', 'اختار صورة للقراءة بالذكاء الاصطناعي'),
-              'camera',
-              'btn primary full',
-            )
-          : inbox
-            ? button(
-                'reviewInbox',
-                t('Review ChatGPT draft', 'راجع مسودة ChatGPT'),
-                'receipt-text',
-                'btn primary full',
-              )
-            : signed
-              ? button('checkInbox', t('Check for draft', 'تحقق من المسودة'), 'history', 'btn primary full')
-              : signIn('btn primary full')) +
+          ? button('pickCloud', t('Choose screenshots', 'اختار الصور'), 'camera', 'btn primary full')
+          : '') +
         button(
           'chatImport',
-          t('Paste a ChatGPT result', 'الصق نتيجة ChatGPT'),
+          t('Paste from Claude', 'الصق من Claude'),
           'clipboard-paste',
-          'btn light full',
+          'btn full ' + (cloudEnabled ? 'light' : 'primary'),
         ) +
         '</div><div class="ai-choice device-choice"><h3>' +
-        t('Scan on this phone', 'القراءة على الموبايل') +
+        t('Printed receipt', 'فاتورة ورقية') +
         '</h3><p>' +
         t(
-          'For simple printed receipts. Photos stay on your device. Use ChatGPT for screenshots with photos and quantity badges.',
-          'للفواتير الورقية البسيطة. الصورة بتفضل على جهازك. استخدم ChatGPT للطلبات اللي فيها صور وأعداد.',
+          'Your phone reads it and the photo stays with you. Not for app screenshots.',
+          'موبايلك بيقراها والصورة بتفضل عندك. مش لصور التطبيقات.',
         ) +
         '</p>' +
         button('pickDevice', t('Choose photo', 'اختار صورة'), 'camera', 'btn light full') +
-        '</div>',
+        '</div>' +
+        button('close', t('Type them myself', 'هكتبها بنفسي'), 'pen-line', 'btn simple full'),
     );
   }
   function chatImport() {
     modal(
-      t('Paste ChatGPT result', 'الصق نتيجة ChatGPT'),
+      t('Paste from Claude', 'الصق من Claude'),
       '<p>' +
         t(
-          'Copy the request below and send it to ChatGPT with your receipt. Paste the reply here.',
-          'انسخ الطلب وابعته لـ ChatGPT مع الفاتورة. الصق الرد هنا.',
+          'Copy the request, send it to Claude with your screenshots, then paste the reply here.',
+          'انسخ الطلب وابعته لـ Claude مع الصور، والصق الرد هنا.',
         ) +
         '</p>' +
-        button('copyPrompt', t('Copy scan request', 'انسخ طلب القراءة'), 'copy', 'btn light full') +
+        button('copyPrompt', t('Copy request', 'انسخ الطلب'), 'copy', 'btn light full') +
         '<label class="field"><span>' +
-        t('Item lines and charges', 'الأصناف والمصاريف') +
+        t('Reply', 'الرد') +
         '</span><textarea dir="auto" rows="8" maxlength="16000" id="chatText" placeholder="2|Tea|30&#10;1|Foul|25&#10;Subtotal|55&#10;Delivery|10&#10;Total|65"></textarea></label>' +
-        button('useChat', t('Review receipt', 'راجع الفاتورة'), 'receipt-text', 'btn primary full'),
+        button('useChat', t('Review prices', 'راجع الأسعار'), 'receipt-text', 'btn primary full'),
     );
   }
-  function adoptReceipt(d, source, code = '') {
-    const photo = previewImage;
-    previewImage = '';
+  function adoptReceipt(d, source, photos = []) {
     close();
     if (current !== 'create') startEditor();
     clearReceipt();
-    receiptPhoto = photo;
+    proofs = photos;
     draft.items = d.items.map((it) => ({
       ...itemOf({ name: it.name, qty: it.qty || '', amount: it.amount, shared: false }, null),
       review: it.review,
@@ -1417,7 +2095,6 @@
     for (const k of C.feeKeys) draft.fees[k] = nstr(d.fees[k]) || '';
     draft.scanned = true;
     draft.source = source;
-    draft.importCode = code;
     draft.incomplete = d.incomplete;
     draft.expectedSubtotal = nstr(d.printedSubtotal);
     draft.expected = nstr(d.expected);
@@ -1522,73 +2199,65 @@
         label + row(t('Calculated total', 'الإجمالي المحسوب'), amt(total)) + cropped;
     return { label, allowed: state.ok };
   }
-  async function scanOnline() {
+  async function scanOnline(files) {
     const token = ++scanJob;
     cloudRequest = new AbortController();
     const controller = cloudRequest;
     const timeout = setTimeout(() => controller.abort(), 65000);
     modal(
-      t('Reading with AI', 'جاري قراءة الفاتورة'),
-      '<img class="thumbnail" alt="" src="' +
-        previewImage +
-        '"><progress></progress><p>' +
-        t(
-          'Reading item cards, quantities and prices. Keep this window open.',
-          'بنقرأ الأصناف والكميات والأسعار. خلي الصفحة مفتوحة.',
-        ) +
+      t('Reading the order', 'جاري قراءة الطلب'),
+      '<progress></progress><p>' +
+        t('Reading items, quantities and prices.', 'بنقرأ الأصناف والكميات والأسعار.') +
         '</p>' +
         button('close', t('Cancel', 'إلغاء'), 'x', 'btn light full'),
     );
+    const urls = files.map((f) => URL.createObjectURL(f));
     try {
-      const image = new Image();
-      image.src = previewImage;
-      await image.decode();
-      const canvas = document.createElement('canvas');
-      const scale = Math.min(
-        1,
-        3200 / Math.max(image.width, image.height),
-        Math.sqrt(5000000 / (image.width * image.height)),
-      );
-      canvas.width = Math.max(1, Math.round(image.width * scale));
-      canvas.height = Math.max(1, Math.round(image.height * scale));
-      const ctx = canvas.getContext('2d');
-      ctx.fillStyle = '#fff';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-      const photo = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.94));
-      if (token !== scanJob) return;
-      if (!photo || photo.size > 4194304) throw Error('scanLarge');
+      const images = [];
+      for (const url of urls) {
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        const scale = Math.min(1, 2576 / Math.max(image.width, image.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(image.width * scale));
+        canvas.height = Math.max(1, Math.round(image.height * scale));
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+        images.push(canvas.toDataURL('image/jpeg', 0.85).split(',')[1]);
+      }
       const r = await fetch('/api/scan', {
         method: 'POST',
-        headers: { 'X-Sofra': '1', 'Content-Type': 'image/jpeg' },
-        body: photo,
+        headers: { 'X-Sofra': '1', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ images }),
         cache: 'no-store',
         signal: controller.signal,
       });
       const d = await r.json();
       if (!r.ok) throw Error(d.error);
-      if (token !== scanJob) return;
-      adoptReceipt(d, 'cloud');
+      if (token !== scanJob) throw Error('cancelled');
+      adoptReceipt(d, 'cloud', urls);
     } catch (e) {
+      urls.forEach((u) => URL.revokeObjectURL(u));
       if (token !== scanJob) return;
-      const msg =
-        e.message === 'scanLimit'
-          ? t(
-              'Please wait before trying again. The limit is 20 requests per day.',
-              'استنى قبل المحاولة. الحد ٢٠ طلب في اليوم.',
-            )
-          : e.message === 'scanLarge'
-            ? t('Crop the image to the receipt and try again.', 'قص الصورة على الفاتورة وجرب تاني.')
-            : t(
-                'No usable AI result. Try a clearer photo or paste a ChatGPT result.',
-                'القراءة ما نجحتش. جرب صورة أوضح أو الصق النتيجة من ChatGPT.',
-              );
       modal(
-        t('Could not scan', 'تعذرت القراءة'),
+        t('Could not read it', 'تعذرت القراءة'),
         '<p>' +
-          msg +
+          (e.message === 'scanLimit'
+            ? t(
+                'Wait a few seconds. The limit is 20 readings a day.',
+                'استنى كام ثانية. الحد ٢٠ قراءة في اليوم.',
+              )
+            : e.message === 'scanLarge'
+              ? t('Crop the screenshots and try again.', 'قص الصور وجرب تاني.')
+              : t(
+                  'Try clearer screenshots, paste from Claude or type the prices.',
+                  'جرب صور أوضح أو الصق من Claude أو اكتب الأسعار.',
+                )) +
           '</p>' +
-          button('scan', t('Scan options', 'خيارات القراءة'), 'scan-line', 'btn primary full'),
+          button('scan', t('Other ways', 'طرق تانية'), 'scan-line', 'btn primary full'),
       );
     } finally {
       clearTimeout(timeout);
@@ -1597,6 +2266,7 @@
   }
   function choosePhoto() {
     $('#upload').value = '';
+    $('#upload').multiple = photoMode === 'cloud';
     $('#upload').click();
   }
   async function readPhoto() {
@@ -1703,33 +2373,38 @@
     }
   }
   $('#upload').onchange = (e) => {
-    const f = e.target.files[0];
-    if (!f) return;
-    if (!/^image\//.test(f.type) || f.size > 25 * 1024 * 1024)
-      return notify(t('Choose an image under 25 MB.', 'اختر صورة أقل من ٢٥ ميجا.'), true);
+    const files = [...e.target.files].slice(0, 4);
+    if (!files.length) return;
+    if (files.some((f) => !/^image\//.test(f.type) || f.size > 25 * 1024 * 1024))
+      return notify(t('Choose images under 25 MB.', 'اختر صور أقل من ٢٥ ميجا.'), true);
     if (current !== 'create') startEditor();
     close();
-    previewImage = URL.createObjectURL(f);
+    if (photoMode === 'cloud') return scanOnline(files);
+    previewImage = URL.createObjectURL(files[0]);
     turns = 0;
     scanReport = null;
     scanType = ar ? 'ara+eng' : 'eng+ara';
-    if (photoMode === 'cloud') scanOnline();
-    else readPhoto();
+    readPhoto();
   };
   // Bill invitation, live selection and settlement.
   function personForm(join) {
     return (
       field(
-        join ? t('Your name', 'اسمك') : t('Colleague’s name', 'اسم الزميل'),
+        join ? t('Your name', 'اسمك') : t('Name', 'الاسم'),
         '<input id="newName" dir="auto" maxlength="36" autocomplete="off" placeholder="' +
           t('e.g. Mariam', 'مثلاً مريم') +
           '" ' +
-          (!join ? 'autofocus' : '') +
-          '>',
+          (join ? '' : 'autofocus list="contacts"') +
+          '>' +
+          (join
+            ? ''
+            : '<datalist id="contacts">' +
+              each(people, (p) => '<option value="' + esc(p.name) + '">') +
+              '</datalist>'),
       ) +
       button(
         join ? 'join' : 'addPerson',
-        join ? t('Join & pick items', 'انضم واختار أكلك') : t('Add person', 'أضف شخص'),
+        join ? t('Join', 'انضم') : t('Add person', 'أضف شخص'),
         'user-round-plus',
         'btn primary full',
       ) +
@@ -1738,6 +2413,7 @@
   }
   function invitation() {
     document.title = room.title + ' · Sofra';
+    const shut = room.locked || room.stage === 'match' || (room.stage === 'order' && C.closed(room));
     main.innerHTML =
       '<section class="box narrow"><div class="well yellow">' +
       icon('utensils', 27) +
@@ -1745,16 +2421,19 @@
       named(room.title) +
       '</h1><p>' +
       named(room.host) +
-      t(' invited you to split this bill.', ' دعاك لمشاركة الفاتورة.') +
+      (room.stage === 'order'
+        ? t(' is collecting an order. Add what you want.', ' بيجمع طلب. اكتب عايز إيه.')
+        : t(' invited you to split this bill.', ' دعاك لمشاركة الفاتورة.')) +
       '</p>' +
-      (room.locked
+      (shut
         ? '<div class="note">' +
           icon('lock') +
+          '<span>' +
           t(
-            'This bill is finalized. Open it in the browser you used to join.',
-            'الحساب اتثبت. افتحه من نفس المتصفح اللي انضميت منه.',
+            'This is closed to new people. Already joined on another phone? Ask the host for your personal link.',
+            'مقفول لأي حد جديد. لو انضميت من موبايل تاني، اطلب رابطك الشخصي من المنظم.',
           ) +
-          '</div>'
+          '</span></div>'
         : personForm(true)) +
       '</section>';
   }
@@ -1765,7 +2444,7 @@
         t('Try another view', 'جرّب عرض تاني'),
         '<p>' +
           t(
-            'In this sample, use “View as” to switch between the organizer and guests.',
+            'In this sample, use “View as” to switch between the host and guests.',
             'في المثال ده، بدّل بين المنظم والضيوف من قائمة العرض.',
           ) +
           '</p>' +
@@ -1773,85 +2452,87 @@
       );
     if (!isHost()) return;
     const expired = Date.now() >= room.expires;
-    const namedSeats = room.people.filter((p) => p.seat);
     const qr = qrcode(0, 'M');
     qr.addData(fullLink());
     qr.make();
+    modalRev = room.rev;
+    const shut = room.locked || room.stage === 'match';
     modal(
-      t('Invite your team', 'شارك مع زملائك'),
+      t('Invite', 'الدعوة'),
       '<div class="invite">' +
         (expired
-          ? '<p>' +
+          ? '<div class="note warning">' + t('These links have expired.', 'الروابط انتهت.') + '</div>'
+          : shut
+            ? '<p>' +
+              t(
+                'This is closed to new people. Send a personal link to anyone who needs to get back in.',
+                'مقفول لأي حد جديد. ابعت رابط شخصي لأي حد محتاج يدخل تاني.',
+              ) +
+              '</p>'
+            : '<div class="group-invite"><h3>' +
+              t('Group link', 'رابط المجموعة') +
+              '</h3><div class="qr">' +
+              qr.createSvgTag({ cellSize: 5, margin: 20, scalable: true }) +
+              '</div><div class="actions">' +
+              button('copy', t('Copy link', 'انسخ الرابط'), 'copy', 'btn primary grow') +
+              (navigator.share ? button('native', t('Share', 'مشاركة'), 'share-2', 'btn light') : '') +
+              '</div></div>') +
+        (room.people.length > 1
+          ? '<div class="seats"><h3>' +
+            t('Personal links', 'الروابط الشخصية') +
+            '</h3><small>' +
             t(
-              'These links have expired. Renew to share the bill again.',
-              'انتهت صلاحية الدعوات. جدّدها عشان تشارك الفاتورة تاني.',
+              'Opens as that person on any phone. Send it only to them.',
+              'بيفتح باسم الشخص على أي موبايل. ابعته لصاحبه بس.',
             ) +
-            '</p>'
-          : '<p>' +
-            t('Anyone with an invitation can use it until ', 'أي حد معاه الدعوة يقدر يستخدمها لحد ') +
-            timeLabel(room.expires) +
-            '.</p>' +
-            (namedSeats.length
-              ? '<div class="seats"><h3>' +
-                t('Personal links', 'الروابط الشخصية') +
-                '</h3><small>' +
-                t(
-                  'Send each link privately. It opens as that person.',
-                  'ابعت كل رابط لصاحبه بس. الرابط بيفتح باسمه.',
-                ) +
-                '</small>' +
-                each(
-                  namedSeats,
-                  (p) =>
-                    '<div class="seat">' +
-                    avatar(p) +
-                    '<b>' +
-                    named(p.name) +
-                    '</b>' +
-                    button(
+            '</small>' +
+            each(
+              room.people.slice(1),
+              (p) =>
+                '<div class="seat">' +
+                avatar(p) +
+                '<b>' +
+                named(p.name) +
+                '</b>' +
+                (p.seat
+                  ? button(
                       'seatCopy',
-                      t('Copy link', 'انسخ الرابط'),
+                      t('Copy', 'انسخ'),
                       'copy',
                       'btn compact outline',
                       'data-i="' + p.id + '"',
                     ) +
                     (navigator.share
                       ? tool('seatSend', t('Share', 'مشاركة'), 'share-2', 'data-i="' + p.id + '"')
-                      : '') +
-                    '</div>',
-                ) +
-                '</div>'
-              : '') +
-            '<details class="group-invite" ' +
-            (namedSeats.length ? '' : 'open') +
-            '><summary>' +
-            t('One group link', 'رابط واحد للمجموعة') +
-            '</summary><small>' +
-            (room.locked
-              ? t(
-                  'For returning guests on their original browser.',
-                  'للزملاء اللي انضموا قبل كده من نفس المتصفح.',
-                )
-              : t(
-                  'New guests enter their name once. Use a personal link for anyone listed above.',
-                  'الزملاء الجدد يكتبوا اسمهم مرة واحدة. استخدم الروابط الشخصية للأسماء اللي فوق.',
-                )) +
-            '</small><div class="qr">' +
-            qr.createSvgTag({ cellSize: 5, margin: 20, scalable: true }) +
-            '</div><input readonly aria-label="Link" id="linkText" dir="ltr" value="' +
-            esc(fullLink()) +
-            '"><div class="actions">' +
-            button('copy', t('Copy group link', 'نسخ رابط المجموعة'), 'copy', 'btn primary grow') +
-            (navigator.share ? button('native', t('Share', 'مشاركة'), 'share-2', 'btn light') : '') +
-            '</div></details>') +
-        (!room.locked
-          ? button('add', t('Add a personal link', 'أضف رابط شخصي'), 'user-round-plus', 'btn light full')
+                      : '')
+                  : button(
+                      'seat',
+                      t('Create link', 'اعمل رابط'),
+                      'link',
+                      'btn compact light',
+                      'data-i="' + p.id + '"',
+                    )) +
+                '</div>',
+            ) +
+            '</div>'
           : '') +
+        (room.locked
+          ? ''
+          : button('add', t('Add a person', 'أضف شخص'), 'user-round-plus', 'btn light full')) +
+        (expired
+          ? ''
+          : '<small>' + t('Links work until ', 'الروابط شغالة لحد ') + timeLabel(room.expires) + '</small>') +
+        button(
+          'extend',
+          t('Extend for 30 days', 'مدّ ٣٠ يوم'),
+          'clock-3',
+          expired ? 'btn primary full' : 'btn simple full',
+        ) +
         button(
           'renewPrompt',
-          t('Replace all links', 'تجديد كل الروابط'),
+          t('Replace the group link', 'غيّر رابط المجموعة'),
           'refresh-cw',
-          expired ? 'btn primary full' : 'btn simple full',
+          'btn simple full',
         ) +
         '</div>',
     );
@@ -1861,7 +2542,7 @@
       '<div class="demo-bar"><div class="with-icon">' +
       icon('mouse-pointer-click') +
       '<b>' +
-      t('Sample bill', 'فاتورة تجريبية') +
+      t('Sample', 'مثال') +
       '</b></div><label>' +
       t('View as', 'اعرض كـ') +
       ' <select id="viewAs">' +
@@ -1886,60 +2567,15 @@
     const r = room,
       c = C.calc(r),
       locked = r.locked,
-      host = isHost(),
-      me = byId(myId());
+      host = isHost();
     if (!byId(activeId) || !host || locked) activeId = myId();
     const person = byId(activeId),
       individual = c.people.find((p) => p.id === activeId);
-    const frozen = locked || (!host && C.reserved(me));
-    const immediate = !host && canPay(me, individual);
-    const status = c.settled ? 'settled' : locked ? 'collecting' : 'open';
-    document.title = r.title + ' · Sofra';
     main.innerHTML =
       '<div class="wrap subpage live">' +
-      (demo ? demoBanner() : '') +
-      '<div id="conn" ' +
-      (offline ? '' : 'hidden') +
-      ' class="note warning">' +
-      icon('wifi') +
-      t('Offline · Reconnecting to Sofra…', 'الاتصال انقطع. بنحاول نتصل تاني…') +
-      '</div>' +
-      '<div class="page-top room-head"><div><div class="line"><h1>' +
-      named(r.title) +
-      '</h1><span class="pill ' +
-      status +
-      '">' +
-      titles()[status] +
-      '</span></div>' +
-      '<div class="hosted">' +
-      avatar(me) +
-      '<span>' +
-      named(me.name) +
-      (host ? t(' · Host', ' · المنظم') : t(' · Hosted by ', ' · تنظيم ') + named(r.people[0].name)) +
-      '</span><span class="sep"></span>' +
-      amt(c.total) +
-      '</div></div>' +
-      '<div class="actions">' +
-      (host ? button('share', t('Invite', 'مشاركة'), 'share-2', 'btn primary') : '') +
-      (host && locked ? button('summary', t('Summary', 'الملخص'), 'clipboard-list', 'btn light') : '') +
-      (host ? tool('manage', t('Manage bill', 'إدارة الفاتورة'), 'ellipsis', '', 'tool framed') : '') +
-      '</div></div>' +
-      (!host && !frozen
-        ? '<div class="guest-tip">' +
-          icon('check', 17) +
-          '<span>' +
-          t(
-            r.hasPayLink || demo
-              ? 'Pick your items and open InstaPay. The host will see your items and the requested amount.'
-              : 'Your selections save automatically.',
-            r.hasPayLink || demo
-              ? 'اختار أكلك وافتح إنستاباي. المنظم هيشوف طلبك والمبلغ المطلوب.'
-              : 'اختياراتك بتتحفظ تلقائيًا.',
-          ) +
-          '</span></div>'
-        : '') +
+      roomHead(c) +
       '<div class="layout"><div class="stack">' +
-      (!frozen
+      (!locked
         ? '<section class="box picks">' +
           (activeId !== myId()
             ? '<div class="note">' +
@@ -1957,23 +2593,20 @@
             : t('Pick for ', 'اختار لـ ') + named(person.name)) +
           '</h2><span class="count">' +
           (c.left ? c.left + t(' left', ' متبقي') : t('All picked', 'تم التوزيع')) +
-          '</span></div>' +
-          '<div class="meter"><div style="width:' +
+          '</span></div><div class="meter"><div style="width:' +
           100 * (1 - c.left / r.items.reduce((n, it) => n + (it.shared ? 1 : it.qty), 0)) +
-          '%"></div></div>' +
-          '<div class="pick-list">' +
+          '%"></div></div><div class="pick-list">' +
           each(r.items, (it, i) => pickRow(it, i, person, c)) +
-          '</div>' +
-          '<div class="picks-footer">' +
+          '</div><div class="picks-footer">' +
           icon('users', 17) +
           t(
             'Shared dishes are split equally between those who pick them.',
             'الأطباق المشتركة بتتقسم بالتساوي بين اللي اختاروها.',
           ) +
           '</div></section>'
-        : '<div class="mobile-amount">' + personal(c, person, individual) + '</div>') +
+        : '') +
       '<div class="mobile-amount">' +
-      (!frozen ? personal(c, person, individual) : '') +
+      personal(c, person, individual) +
       '</div>' +
       (host ? team(c) : '') +
       '<section class="box order"><div class="section-head"><h2>' +
@@ -1981,47 +2614,53 @@
       '</h2>' +
       (host && !locked ? button('edit', t('Edit', 'تعديل'), 'pen-line', 'btn simple') : '') +
       '</div>' +
-      each(r.items, (it) =>
-        row(
-          '<bdi>' + it.qty + ' × ' + esc(it.name) + '</bdi>' + (it.shared ? ' ' + icon('users', 15) : ''),
-          price(it.amount),
-        ),
+      each(
+        r.items,
+        (it, i) =>
+          row(
+            '<bdi>' + it.qty + ' × ' + esc(it.name) + '</bdi>' + (it.shared ? ' ' + icon('users', 15) : ''),
+            price(it.amount),
+          ) + (locked ? '<div class="picked-names">' + pickedNames(i) + '</div>' : ''),
       ) +
       row(t('Subtotal', 'قبل المصاريف'), price(c.subtotal), 'subtotal') +
       each(C.feeKeys, (k) =>
         r.fees[k] ? row(fees()[k], price(r.fees[k] * (k === 'discount' ? -1 : 1))) : '',
       ) +
       row(t('Total', 'الإجمالي'), amt(c.total), 'grand') +
-      '</section></div>' +
-      '<div class="stack sticky side"><div class="desktop-amount">' +
+      '</section></div><div class="stack sticky side"><div class="desktop-amount">' +
       personal(c, person, individual) +
       '</div>' +
       (host ? hostPanel(c) : '') +
       '</div></div>' +
       (host ? '<div class="mobile-summary">' + hostPanel(c) + '</div>' : '') +
-      (!frozen
+      (!locked
         ? '<div class="mobile-bottom"><div><small>' +
-          (immediate
-            ? individual.payNow
-              ? t('Pay now', 'ادفع الآن')
-              : t('After finalization', 'بعد التثبيت')
-            : t('Est. share', 'نصيبك المبدئي')) +
+          t('Est. share', 'نصيبك المبدئي') +
           '</small>' +
-          amt(immediate ? individual.payNow : individual.total) +
+          amt(individual.total) +
           '</div>' +
-          (immediate
-            ? instaButton(false)
-            : button('scrollSummary', t('Review', 'راجع الحساب'), 'receipt-text', 'btn primary')) +
+          button('scrollSummary', t('Review', 'راجع الحساب'), 'receipt-text', 'btn primary') +
           '</div>'
         : '') +
       '</div>';
   }
+  const pickedNames = (i) =>
+    each(room.people, (u) =>
+      u.counts[i]
+        ? '<span class="mini-name color' +
+          u.color +
+          '">' +
+          named(u.name) +
+          (u.counts[i] > 1 ? ' ×' + u.counts[i] : '') +
+          '</span>'
+        : '',
+    );
   function pickRow(it, i, p, c) {
     const mine = p.counts[i],
       rem = c.remaining[i],
       who = room.people.filter((u) => u.counts[i]);
     const meta = it.shared
-      ? t('Shared · ', 'مشترك · ') + (c.picked?.[i] ?? who.length) + t(' joined', ' مشارك')
+      ? t('Shared · ', 'مشترك · ') + who.length + t(' joined', ' مشارك')
       : it.qty + t(' ordered · ', ' وحدات · ') + rem + t(' left', ' متبقي');
     return (
       '<div class="pick-row"><div class="pick-text"><b>' +
@@ -2030,20 +2669,7 @@
       (it.shared ? icon('users', 15) : '') +
       meta +
       '</div>' +
-      (who.length && isHost()
-        ? '<div class="picked-names">' +
-          each(
-            who,
-            (u) =>
-              '<span class="mini-name color' +
-              u.color +
-              '">' +
-              named(u.name) +
-              (u.counts[i] > 1 ? ' ×' + u.counts[i] : '') +
-              '</span>',
-          ) +
-          '</div>'
-        : '') +
+      (who.length ? '<div class="picked-names">' + pickedNames(i) + '</div>' : '') +
       '</div>' +
       '<div class="unit">' +
       price(it.shared ? it.amount : Math.round(it.amount / it.qty)) +
@@ -2088,22 +2714,13 @@
     const self = p.id === myId(),
       host = isHost(),
       r = room;
-    if (!host && m.active && !r.locked && (r.hasPayLink || demo)) return earlyPanel(p, m);
     return (
-      '<section class="box personal">' +
-      '<div class="eyebrow">' +
-      (self
-        ? !host && m.paid
-          ? t('Remaining balance', 'المبلغ المتبقي')
-          : t('Your share', 'نصيبك')
-        : t('Share for ', 'حساب ') + named(p.name)) +
+      '<section class="box personal"><div class="eyebrow">' +
+      (self ? t('Your share', 'نصيبك') : t('Share for ', 'حساب ') + named(p.name)) +
       (r.locked ? '' : ' · ' + t('Estimate', 'مبدئي')) +
       '</div><div class="big-amt">' +
-      amt(!host && m.paid ? m.balance : m.total) +
+      amt(m.total) +
       '</div>' +
-      (!host && m.paid
-        ? row(t('Final share', 'نصيبك النهائي'), amt(m.total)) + row(t('Received', 'تم استلام'), amt(m.paid))
-        : '') +
       (m.active
         ? '<div class="my-lines">' +
           each(r.items, (it, i) =>
@@ -2114,246 +2731,199 @@
                 )
               : '',
           ) +
-          each(C.feeKeys, (k) => (r.fees[k] ? row(fees()[k], price(m[k])) : '')) +
+          each(C.feeKeys, (k) => (m[k] ? row(fees()[k], price(m[k])) : '')) +
           '</div>'
         : '<p>' +
           (r.locked
-            ? t('No items selected.', 'لم يتم اختيار أصناف.')
+            ? t('No items for you.', 'مفيش أصناف ليك.')
             : t('Pick an item to see your share here.', 'اختار صنف عشان يظهر حسابك هنا.')) +
           '</p>') +
       (!r.locked
         ? '<small>' +
-          (r.mode === 'equal'
-            ? t('Fees split equally.', 'المصاريف بالتساوي.')
-            : t('Fees based on food cost.', 'المصاريف حسب الطلب.')) +
-          ' ' +
           t('Totals may change before the host finalizes.', 'الإجمالي ممكن يتغير لحد تثبيت الحساب.') +
-          '</small>' +
-          (!host && m.active
-            ? '<div class="note">' +
-              icon('check') +
-              t(
-                'Saved. The host can add their personal InstaPay link for early payment.',
-                'تم الحفظ. المنظم يقدر يضيف رابط إنستاباي الشخصي للدفع المبكر.',
-              ) +
-              '</div>'
-            : '')
-        : host
+          '</small>'
+        : '') +
+      (!host
+        ? guestMoney(true)
+        : r.locked
           ? '<div class="note">' +
             icon('check') +
-            t('You covered the bill. This share stays with you.', 'أنت دفعت الفاتورة. نصيبك محسوب عليك.') +
+            t(
+              'You paid the restaurant, so this share stays with you.',
+              'أنت دفعت للمطعم، فنصيبك محسوب عليك.',
+            ) +
             '</div>'
-          : paymentPanel(p, m)) +
+          : '') +
       '</section>'
     );
   }
-  function canPay(p, q) {
-    return (
-      q.active &&
-      (room.hasPayLink || demo) &&
-      !['reported', 'confirmed'].includes(p.payment) &&
-      (q.payNow > 0 || (!room.locked && q.quote?.variable && !q.paid)) &&
-      (!q.pending || q.pending === q.payNow)
-    );
-  }
-  function instaButton(full = true) {
-    return button(
-      'openPay',
-      demo ? t('Try InstaPay', 'جرّب إنستاباي') : t('Open InstaPay', 'افتح إنستاباي'),
-      'smartphone',
-      'btn instapay' + (full ? ' full' : ''),
-    );
-  }
-  function earlyPanel(p, q) {
-    const v = q.quote;
-    return (
-      '<section class="box personal"><div class="eyebrow">' +
-      (q.paid
-        ? t('Received by host', 'استلمه المنظم')
-        : q.payNow
-          ? t('Pay now', 'ادفع الآن')
-          : t('Awaiting the final split', 'في انتظار التقسيم النهائي')) +
-      '</div><div class="big-amt">' +
-      amt(q.paid || q.payNow) +
-      '</div><div class="my-lines">' +
-      each(room.items, (it, i) =>
-        p.counts[i]
-          ? row(
-              (it.shared ? icon('users', 15) + ' ' : p.counts[i] + ' × ') + named(it.name),
-              it.shared ? t('Later', 'لاحقًا') : price(Math.floor((it.amount * p.counts[i]) / it.qty)),
-            )
-          : '',
-      ) +
-      each(C.feeKeys, (k) => (v.fees[k] ? row(fees()[k], price(v.fees[k])) : '')) +
-      '</div>' +
-      (v.variable
-        ? '<div class="note">' +
-          icon('clock-3') +
-          '<span>' +
-          (q.payNow || q.paid
-            ? t(
-                'Shared dishes, equal fees and rounding are settled later. Any payment the host confirms is deducted.',
-                'الأطباق المشتركة والرسوم المتساوية وفروق التقريب بتتحسب بعد التثبيت. أي مبلغ المنظم يأكده بيتخصم.',
-              )
-            : t(
-                'Your items can be sent now. Wait for the final amount before transferring money.',
-                'تقدر تبعت اختياراتك دلوقتي. استنى المبلغ النهائي قبل تحويل أي فلوس.',
-              )) +
-          '</span></div>'
-        : '') +
-      paymentPanel(p, q) +
-      '</section>'
-    );
-  }
-  function releaseButton(p) {
-    return p.checkout && !p.paid && p.payment === 'due'
-      ? button(
-          'releaseAsk',
-          room.locked
-            ? t('Cancel unpaid request', 'إلغاء طلب لم يُدفع')
-            : t('Change my items', 'تعديل اختياراتي'),
-          'pen-line',
-          'btn simple full',
-          'data-i="' + p.id + '"',
-        )
+  const KIND = () => ({
+    cash: t('Cash', 'كاش'),
+    instapay: 'InstaPay',
+    other: t('Other', 'طريقة تانية'),
+    credit: t('Credit', 'رصيد'),
+    return: t('Returned', 'مرتجع'),
+  });
+  // Cancelled entries stay visible so the record can be trusted.
+  function ledger(id) {
+    const list = room.payments.filter((e) => e.person === id);
+    const label = (e) =>
+      e.kind !== 'credit'
+        ? KIND()[e.kind]
+        : e.amount < 0
+          ? t('Kept as credit', 'اتحفظ كرصيد')
+          : t('Paid from credit', 'اتدفع من الرصيد');
+    return list.length
+      ? '<div class="ledger">' +
+          each(
+            list,
+            (e) =>
+              '<div class="entry ' +
+              (e.voided ? 'voided' : '') +
+              '"><span>' +
+              label(e) +
+              '<small>' +
+              timeLabel(e.at) +
+              ' · ' +
+              (e.by === myId()
+                ? t('by you', 'سجلته أنت')
+                : t('by ', 'سجله ') + named(byId(e.by)?.name || '')) +
+              (e.voided ? ' · ' + t('cancelled', 'ملغي') : '') +
+              '</small></span><b>' +
+              amt(e.amount) +
+              '</b>' +
+              (!e.voided && (isHost() || e.by === myId())
+                ? tool('voidAsk', t('Cancel this entry', 'إلغاء التسجيل'), 'x', 'data-key="' + e.id + '"')
+                : '') +
+              '</div>',
+          ) +
+          '</div>'
       : '';
   }
-  function paymentPanel(p, m) {
-    const transfer = m.pending || m.payNow;
-    if (p.payment === 'confirmed' || (m.paid && !room.locked))
-      return (
-        '<div class="note">' +
-        icon('circle-check') +
-        t('Payment confirmed by host', 'المنظم أكد استلام المبلغ') +
-        '</div>'
-      );
-    if (p.payment === 'reported')
-      return (
-        '<div class="note warning">' +
-        icon('clock-3') +
-        t('Reported. Waiting for the host to verify your transfer.', 'تم الإبلاغ. في انتظار تأكيد المنظم.') +
-        '</div>'
-      );
-    if (!m.balance && room.locked)
-      return '<div class="note">' + icon('check') + t('Nothing to pay', 'مفيش مبلغ مستحق') + '</div>';
-    const linked = room.hasPayLink || demo;
-    const mismatch = m.pending && m.pending !== m.payNow;
-    const tapped = p.checkout?.pending;
-    return (
-      (tapped
-        ? '<div class="note received-order">' +
-          icon('check') +
-          '<span>' +
-          t('Items sent to ', 'تم إرسال طلبك إلى ') +
-          named(room.people[0].name) +
-          ' · ' +
-          timeLabel(p.checkout.at) +
-          '</span></div>'
-        : '') +
-      (mismatch
-        ? '<div class="note warning"><span>' +
-          t('Earlier request for ', 'سبق طلب ') +
-          amt(m.pending) +
-          t(
-            '. If you paid, wait for confirmation before sending more. Otherwise cancel that request to pay the final amount.',
-            '. لو دفعت، استنى التأكيد قبل أي تحويل جديد. لو لسه، الغِ الطلب وادفع المبلغ النهائي.',
-          ) +
-          '</span></div>'
-        : '<h3>' +
-          t('Pay ', 'ادفع لـ ') +
-          named(room.people[0].name) +
-          '</h3>' +
-          (!linked && room.pay
-            ? '<div class="pay-address">' +
-              named(room.pay) +
-              tool('copyAddress', t('Copy address', 'نسخ العنوان'), 'copy') +
-              '</div>'
-            : '') +
-          ((transfer && room.pay && !demo) || (transfer && linked)
-            ? button('copyAmount', t('Copy amount', 'انسخ المبلغ'), 'copy', 'btn light full')
-            : '') +
-          (canPay(p, m) ? instaButton() : '') +
-          '<small>' +
-          (demo
-            ? t('Practice only. No money moves.', 'تجربة فقط بدون تحويل.')
-            : linked
-              ? transfer
-                ? t(
-                    'Enter the amount in InstaPay and check the recipient. Only the host can confirm receipt.',
-                    'اكتب المبلغ في إنستاباي وراجع اسم المستلم. المنظم بس يقدر يؤكد الاستلام.',
-                  )
-                : t('No transfer is due yet.', 'لا يوجد مبلغ للتحويل الآن.')
-              : room.pay
-                ? t('Transfer to the address above in InstaPay.', 'حوّل للعنوان اللي فوق في إنستاباي.')
-                : t('Pay the host directly.', 'ادفع للمنظم مباشرة.')) +
-          '</small>') +
-      (transfer && (room.locked || tapped)
-        ? button('report', t('I’ve paid · Optional', 'دفعت · اختياري'), 'check', 'btn light full')
-        : '') +
-      releaseButton(p)
-    );
+  function guestMoney(inside = false) {
+    const r = room,
+      m = C.calc(r).people.find((p) => p.id === myId()),
+      link = /^https:/i.test(r.pay);
+    const html =
+      (!r.locked || (!m.total && !m.paid)
+        ? ''
+        : m.balance > 0
+          ? (m.paid ? row(t('Paid', 'دفعت'), amt(m.paid)) : '') +
+            row(t('Left to pay', 'باقي عليك'), amt(m.balance), 'grand') +
+            (r.pay && !link
+              ? '<div class="pay-address"><bdi>' +
+                esc(r.pay) +
+                '</bdi>' +
+                tool('copyAddress', t('Copy address', 'نسخ العنوان'), 'copy') +
+                '</div>'
+              : '') +
+            '<div class="actions pay-row">' +
+            button('copyAmount', t('Copy amount', 'انسخ المبلغ'), 'copy', 'btn light grow') +
+            (link
+              ? '<a class="btn instapay grow" href="' +
+                esc(r.pay) +
+                '" target="_blank" rel="noopener noreferrer">' +
+                icon('smartphone') +
+                '<span>' +
+                t('Open InstaPay', 'افتح إنستاباي') +
+                '</span></a>'
+              : '') +
+            '</div>'
+          : '<div class="note">' +
+            icon('circle-check') +
+            '<span>' +
+            (m.balance < 0
+              ? named(r.people[0].name) + t(' owes you ', ' عليه ليك ') + amt(-m.balance)
+              : t('All paid', 'تم الدفع')) +
+            '</span></div>') +
+      ledger(myId()) +
+      button(
+        'payForm',
+        t('I paid…', 'أنا دفعت…'),
+        'hand-coins',
+        r.locked && m.balance > 0 ? 'btn primary full' : 'btn light full',
+        'data-i="' + myId() + '"',
+      ) +
+      '<small>' +
+      t('This records a payment. It doesn’t send money.', 'ده بيسجل الدفع بس، مش بيحوّل فلوس.') +
+      '</small>';
+    return inside
+      ? '<div class="guest-money">' + html + '</div>'
+      : '<section class="box guest-money">' + html + '</section>';
   }
-  async function sendAndOpen(b) {
-    const p = byId(myId()),
-      q = C.calc(room).people.find((x) => x.id === p.id);
-    C.need(!isHost() && canPay(p, q), 'changed', 409);
-    const id = ++epoch;
-    b.disabled = true;
-    const label = b.innerHTML;
-    b.textContent = t('Saving items…', 'جاري الحفظ…');
-    try {
-      const saved = await post({ action: 'opened', counts: JSON.stringify(p.counts), amount: q.payNow });
-      if (id !== epoch) return;
-      openRoom(saved);
-      window.scrollTo(0, 0);
-      if (demo) {
-        notify(
-          t(
-            'Sample sent. Switch to the host to see the items.',
-            'اختياراتك اتسجلت. بدّل للمنظم عشان تشوفها.',
+  function payForm(id) {
+    const m = C.calc(room).people.find((p) => p.id === id),
+      host = isHost(),
+      due = room.locked && m.balance > 0;
+    payKey = C.freshId();
+    payKind = host || !room.pay ? 'cash' : 'instapay';
+    modal(
+      host ? t('Payment from ', 'دفعة من ') + named(byId(id).name) : t('How much did you pay?', 'دفعت كام؟'),
+      (due ? row(t('Left to pay', 'المتبقي'), amt(m.balance)) : '') +
+        field(
+          t('Amount in EGP', 'المبلغ بالجنيه'),
+          '<div class="amount-input"><input id="payAmount" inputmode="decimal" maxlength="12" value="' +
+            (due ? nstr(m.balance) : '') +
+            '" placeholder="0.00"></div>',
+        ) +
+        '<div class="switch" role="group">' +
+        each(['cash', 'instapay', 'other'], (k) =>
+          button(
+            'payKind',
+            KIND()[k],
+            '',
+            'btn grow ' + (payKind === k ? 'active' : ''),
+            'data-key="' + k + '" aria-pressed="' + (payKind === k) + '"',
           ),
-        );
-        return;
-      }
-      const link = C.payment(saved.pay);
-      C.need(/^https:\/\//i.test(link), 'pay');
-      // Same tab works when mobile browsers suppress new windows. Navigation
-      // can happen only after storage acknowledged the exact selection.
-      window.location.assign(link);
-    } finally {
-      b.disabled = false;
-      b.innerHTML = label;
-    }
+        ) +
+        '</div>' +
+        button(
+          'savePayment',
+          t('Save payment', 'سجّل الدفع'),
+          'check',
+          'btn primary full',
+          'data-i="' + id + '"',
+        ),
+    );
+    $('#payAmount').select();
   }
   function team(c) {
     const r = room;
     const entries = r.people.map((p, i) => ({ p, q: c.people[i] }));
-    const filters = r.locked || r.people.some((p) => p.openedAt || p.paid);
     const visible = entries.filter(
       ({ p, q }) =>
-        !filters ||
+        !r.locked ||
         payFilter === 'all' ||
-        (p.id && (payFilter === 'tapped' ? p.openedAt : payFilter === 'paid' ? q.paid > 0 : q.balance > 0)),
+        (p.id && (payFilter === 'paid' ? q.total && q.balance <= 0 : q.balance > 0)),
     );
+    const stateOf = (p, q) => {
+      if (!p.id) return r.locked ? t('Paid the restaurant', 'دفع للمطعم') : t('Host', 'المنظم');
+      if (!r.locked)
+        return (
+          (q.active ? t('Items picked', 'اختار') : t('No items yet', 'لسه مختارش')) +
+          (q.paid ? ' · ' + t('paid ', 'دفع ') + plain(q.paid) : '')
+        );
+      if (!q.total && !q.paid) return t('Nothing due', 'مفيش مستحق');
+      if (q.balance < 0) return t('Paid extra', 'دفع زيادة');
+      if (!q.balance) return t('Paid', 'دفع');
+      return q.paid
+        ? t('Paid ', 'دفع ') + plain(q.paid) + t(' of ', ' من ') + plain(q.total)
+        : t('Not paid', 'لسه مدفعش');
+    };
     return (
       '<section class="box team"><div class="section-head"><h2>' +
-      (filters ? t('Payment tracker', 'متابعة الدفع') : t('Everyone', 'المشاركين')) +
+      (r.locked ? t('Payments', 'المدفوعات') : t('Everyone', 'المشاركين')) +
       ' <span class="light-num">' +
       r.people.length +
       '</span></h2>' +
-      (!r.locked ? button('add', t('Add person', 'أضف شخص'), 'user-round-plus', 'btn simple') : '') +
+      (r.locked ? '' : button('add', t('Add person', 'أضف شخص'), 'user-round-plus', 'btn simple')) +
       '</div>' +
-      (filters
+      (r.locked
         ? '<div class="tracker">' +
-          each(['all', 'tapped', 'pending', 'paid'], (key) =>
+          each(['all', 'owes', 'paid'], (key) =>
             button(
               'paymentFilter',
-              {
-                all: t('All', 'الكل'),
-                tapped: 'InstaPay',
-                pending: t('Outstanding', 'متبقي'),
-                paid: t('Received', 'تم الاستلام'),
-              }[key],
+              { all: t('All', 'الكل'), owes: t('Still owes', 'لسه عليه'), paid: t('Paid', 'دفع') }[key],
               '',
               'btn compact ' + (payFilter === key ? 'primary' : 'light'),
               'data-key="' + key + '"',
@@ -2362,103 +2932,75 @@
           '</div>'
         : '') +
       (each(visible, ({ p, q }) => {
-        const self = p.id === 0,
-          state =
-            p.payment === 'confirmed'
-              ? t('Received', 'تم الاستلام') + ' · ' + timeLabel(p.confirmedAt || r.created)
-              : p.payment === 'reported'
-                ? t('Reported · Verify', 'أبلغ بالدفع · راجع')
-                : p.checkout?.pending || (p.openedAt && !p.paid)
-                  ? t('InstaPay tapped · Unconfirmed', 'ضغط إنستاباي · غير مؤكد')
-                  : q.paid
-                    ? t('Part paid', 'دفع جزء')
-                    : self
-                      ? t('Host share', 'نصيب المنظم')
-                      : r.locked
-                        ? q.total
-                          ? t('Unpaid', 'لم يدفع')
-                          : t('Nothing due', 'لا يوجد مستحق')
-                        : q.active
-                          ? t('Picks saved', 'تم الحفظ')
-                          : t('No picks yet', 'لسه مختارش');
-        const action =
-          !(self || (!r.locked && !p.checkout && !q.paid)) && (q.total || p.checkout)
-            ? button(
-                'paidMenu',
-                p.payment === 'confirmed'
-                  ? t('Undo', 'تراجع')
-                  : p.payment === 'partial' || !(q.pending || q.payNow)
-                    ? t('Details', 'تفاصيل')
-                    : t('Confirm', 'تأكيد'),
-                '',
-                'btn compact ' + (p.payment === 'confirmed' ? 'simple' : 'outline'),
-                'data-i="' + p.id + '"',
-              )
-            : !r.locked
-              ? tool('person', t('Manage ', 'إدارة ') + p.name, 'ellipsis', 'data-i="' + p.id + '"')
-              : '';
-        const snap = p.checkout,
-          counts = snap?.counts || p.counts;
+        const late = r.locked && q.balance > 0,
+          extra = r.locked && q.balance < 0,
+          at = 'data-i="' + p.id + '"';
         return (
           '<div class="diner"><div class="person">' +
           avatar(p) +
-          '<div class="list-copy"><div class="line"><b>' +
+          '<div class="list-copy"><b>' +
           named(p.name) +
-          '</b>' +
-          (self ? hostTag() : '') +
-          '</div><small class="' +
-          (p.payment === 'confirmed' ? 'green' : p.openedAt || p.payment === 'reported' ? 'orange' : '') +
+          '</b><small class="' +
+          (late || extra ? 'orange' : r.locked && p.id && q.total ? 'green' : '') +
           '">' +
-          state +
+          stateOf(p, q) +
           '</small></div><b class="push">' +
-          amt(!r.locked && snap ? snap.amount : q.total) +
+          amt(late || extra ? Math.abs(q.balance) : q.total) +
           '</b>' +
-          action +
+          (!p.id && r.locked ? '' : tool('person', t('Manage ', 'إدارة ') + p.name, 'ellipsis', at)) +
           '</div>' +
-          (p.openedAt
-            ? '<div class="sent-items"><div class="sent-heading">' +
-              icon('smartphone', 15) +
-              '<strong>InstaPay</strong> · ' +
-              timeLabel(p.openedAt) +
-              (snap ? ' · ' + amt(snap.amount) : '') +
-              '</div><div class="chips">' +
-              each(r.items, (it, j) =>
-                counts[j]
-                  ? '<span>' +
-                    (it.shared ? icon('users', 14) : counts[j] + ' × ') +
-                    named(it.name) +
-                    '</span>'
-                  : '',
+          (late
+            ? '<div class="actions quick">' +
+              button(
+                'cashNow',
+                t('Paid in cash', 'دفع كاش') + ' · ' + plain(q.balance),
+                'banknote',
+                'btn compact outline',
+                at,
               ) +
-              '</div>' +
-              (q.paid
-                ? '<small>' +
-                  t('Received ', 'تم استلام ') +
-                  amt(q.paid) +
-                  (r.locked && q.balance ? ' · ' + t('Left ', 'باقي ') + amt(q.balance) : '') +
-                  '</small>'
-                : '') +
+              button('payForm', t('Other amount', 'مبلغ تاني'), '', 'btn compact light', at) +
+              button('remind', t('Remind', 'ذكّره'), 'copy', 'btn compact simple', at) +
               '</div>'
-            : '') +
+            : extra
+              ? extraButtons(p)
+              : '') +
           '</div>'
         );
-      }) || '<p class="empty">' + t('No matches yet.', 'لا توجد نتائج.') + '</p>') +
+      }) || '<p class="empty">' + t('Nobody here.', 'مفيش حد هنا.') + '</p>') +
       '</section>'
     );
   }
+  const extraButtons = (p) =>
+    '<div class="actions quick">' +
+    button(
+      'giveBack',
+      t('I returned it', 'رجّعتها'),
+      'rotate-ccw',
+      'btn compact outline',
+      'data-i="' + p.id + '"',
+    ) +
+    (demo
+      ? ''
+      : button(
+          'keepCredit',
+          t('Keep as credit', 'خليها رصيد'),
+          'wallet',
+          'btn compact light',
+          'data-i="' + p.id + '"',
+        )) +
+    '</div>';
   function hostPanel(c) {
-    if (!room.locked) {
+    if (!room.locked)
       return (
         '<section class="box host-panel"><h3>' +
         t('Host controls', 'إدارة الفاتورة') +
         '</h3>' +
         row(t('Items left', 'الوحدات المتبقية'), c.left) +
-        row(t('InstaPay tapped', 'ضغطوا إنستاباي'), room.people.filter((p) => p.openedAt).length) +
-        row(t('Received', 'تم الاستلام'), amt(c.received)) +
         row(
           t('Picked items', 'اختاروا أصناف'),
           c.people.filter((p) => p.active).length + ' / ' + room.people.length,
         ) +
+        (c.received ? row(t('Already paid', 'اتدفع'), amt(c.received)) : '') +
         button(
           'review',
           t('Finalize bill', 'ثبّت الحساب'),
@@ -2472,85 +3014,169 @@
           : t('Check everyone’s share before collecting.', 'راجع نصيب كل واحد قبل التحصيل.')) +
         '</small></section>'
       );
-    }
     return (
       '<section class="box host-panel"><div class="line"><h3>' +
-      t('Payments', 'المدفوعات') +
+      t('Money', 'الفلوس') +
       '</h3>' +
       icon(c.settled ? 'circle-check' : 'wallet', 22) +
       '</div>' +
-      row(
-        t('People paid', 'عدد اللي دفعوا'),
-        room.people.filter((p) => p.payment === 'confirmed').length +
-          ' / ' +
-          c.people.filter((q) => q.id !== 0 && q.total > 0).length,
-      ) +
       row(t('To collect', 'المطلوب تحصيله'), amt(c.due)) +
       row(t('Received', 'تم الاستلام'), amt(c.received)) +
       '<div class="meter"><div style="width:' +
-      (c.due ? (100 * c.received) / c.due : 100) +
+      (c.due ? (100 * (c.due - c.outstanding)) / c.due : 100) +
       '%"></div></div>' +
-      row(t('Outstanding', 'المتبقي'), amt(c.due - c.received), 'grand') +
+      row(t('Still owed', 'المتبقي'), amt(c.outstanding), 'grand') +
+      (c.extra ? row(t('Extra you’re holding', 'زيادة عندك'), amt(c.extra)) : '') +
       '<small>' +
       (c.settled
         ? t('Everyone is settled.', 'كل الحسابات اتسددت.')
         : t(
-            'Verify each transfer in InstaPay before you confirm. Tapping a link or reporting a payment leaves the balance unchanged.',
-            'راجع كل تحويل في إنستاباي قبل تأكيده. الضغط على الرابط أو الإبلاغ بالدفع مش بيقلل المبلغ المتبقي.',
+            'Guest entries count right away. Check them against InstaPay and cancel any that never arrived.',
+            'اللي بيسجله الضيوف بيتحسب على طول. راجعه مع إنستاباي وألغِ أي حاجة ماوصلتش.',
           )) +
       '</small></section>'
     );
   }
   function manage() {
-    const canOpen = !room.people.some(C.reserved);
+    modalRev = room.rev;
     modal(
-      t('Manage bill', 'إدارة الفاتورة'),
-      (!room.locked
-        ? button('edit', t('Edit items and fees', 'تعديل الأصناف والمصاريف'), 'pen-line', 'btn light full') +
-          button('share', t('Invite your team', 'ادعُ زملاءك'), 'qr-code', 'btn light full')
-        : button(
-            'unlockPrompt',
-            t('Reopen for changes', 'افتح للتعديل'),
-            'lock-open',
-            'btn light full',
-            canOpen ? '' : 'disabled',
-          ) + (!canOpen ? '<small>' + translated('hasPaid') + '</small>' : '')) +
-        button('summary', t('Bill summary', 'ملخص الفاتورة'), 'clipboard-list', 'btn light full') +
-        (!demo
-          ? button('deletePrompt', t('Delete this bill', 'حذف الفاتورة'), 'trash-2', 'btn simple danger full')
-          : ''),
+      t('Manage', 'إدارة'),
+      button(
+        'info',
+        t('Restaurant, app and InstaPay', 'المطعم والتطبيق وإنستاباي'),
+        'pen-line',
+        'btn light full',
+      ) +
+        (room.locked
+          ? button('unlockPrompt', t('Correct the bill', 'صحّح الفاتورة'), 'lock-open', 'btn light full')
+          : '') +
+        (room.stage !== 'order'
+          ? button('summary', t('Copy a summary', 'انسخ ملخص'), 'clipboard-list', 'btn light full')
+          : '') +
+        (demo
+          ? ''
+          : button(
+              'archive',
+              room.archived ? t('Take out of archive', 'رجّع من الأرشيف') : t('Archive', 'انقل للأرشيف'),
+              'files',
+              'btn light full',
+            ) +
+            (room.payments.length
+              ? '<small>' + translated('keepRecord') + '</small>'
+              : button('deletePrompt', t('Delete', 'حذف'), 'trash-2', 'btn simple danger full'))),
     );
   }
   function personMenu(id) {
     const p = byId(id),
-      m = C.calc(room).people.find((x) => x.id === id);
-    const data = 'data-i="' + id + '"';
+      m = C.calc(room).people.find((x) => x.id === id),
+      at = 'data-i="' + id + '"';
+    const contact = people.find((x) => x.id === p.contact),
+      credit = (p.contact && room.credit?.[p.contact]) || 0;
     modalRev = room.rev;
     modal(
       named(p.name),
-      '<p>' +
-        (p.manual
-          ? t(
-              'Send this person a private link, or select their items here.',
-              'ابعت للشخص ده رابط خاص أو اختار طلبه من هنا.',
-            )
-          : t('Any changes here will update this person’s share.', 'أي تعديل هنا هيغير حساب الشخص ده.')) +
-        '</p>' +
-        each(room.items, (it, i) =>
-          p.counts[i] ? row((it.shared ? '' : p.counts[i] + ' × ') + named(it.name), price(m.lines[i])) : '',
-        ) +
-        row(t('Estimated total', 'الحساب المبدئي'), amt(m.total), 'grand') +
-        (p.seat && Date.now() < room.expires
-          ? button('seatCopy', t('Copy personal link', 'انسخ الرابط الشخصي'), 'copy', 'btn light full', data)
-          : '') +
-        button('selectPerson', t('Pick items', 'اختار الأصناف'), 'utensils', 'btn primary full', data) +
-        (id !== 0
+      (id && room.locked
+        ? row(t('Share', 'نصيبه'), amt(m.total)) +
+          row(t('Paid', 'دفع'), amt(m.paid)) +
+          row(
+            m.balance < 0 ? t('Extra', 'زيادة') : t('Still owes', 'باقي عليه'),
+            amt(Math.abs(m.balance)),
+            'grand',
+          )
+        : '') +
+        (id ? ledger(id) : '') +
+        (id && room.locked && m.balance < 0 ? extraButtons(p) : '') +
+        (id && room.locked && m.balance > 0 && credit > 0
           ? button(
-              'removePerson',
-              t('Remove & release items', 'حذف وإلغاء اختياراته'),
-              'user-round-minus',
-              'btn simple danger full',
-              data,
+              'useCredit',
+              t('Use their credit', 'استخدم رصيده') + ' · ' + plain(Math.min(credit, m.balance)),
+              'wallet',
+              'btn primary full',
+              at,
+            )
+          : '') +
+        (id ? button('payForm', t('Record a payment', 'سجّل دفعة'), 'hand-coins', 'btn light full', at) : '') +
+        (room.stage === 'open' && !room.locked
+          ? button(
+              'selectPerson',
+              t('Pick items for them', 'اختار له الأصناف'),
+              'utensils',
+              'btn light full',
+              at,
+            )
+          : '') +
+        (room.stage === 'order'
+          ? button('orderFor', t('Add a dish for them', 'أضف له صنف'), 'utensils', 'btn light full', at)
+          : '') +
+        (id && !demo
+          ? button(
+              'contactAsk',
+              contact
+                ? t('Contact: ', 'جهة الاتصال: ') + named(contact.name)
+                : t('Link to a contact', 'اربطه بجهة اتصال'),
+              'circle-user-round',
+              'btn light full',
+              at,
+            ) +
+            (p.seat
+              ? button(
+                  'seatCopy',
+                  t('Copy personal link', 'انسخ الرابط الشخصي'),
+                  'copy',
+                  'btn light full',
+                  at,
+                )
+              : '') +
+            button(
+              'seat',
+              p.seat ? t('Replace their link', 'غيّر رابطه') : t('Create a personal link', 'اعمل رابط شخصي'),
+              'link',
+              'btn simple full',
+              at,
+            )
+          : '') +
+        (id && !room.locked && !room.payments.some((e) => e.person === id)
+          ? button('removePerson', t('Remove', 'حذف'), 'user-round-minus', 'btn simple danger full', at)
+          : ''),
+    );
+  }
+  function contactForm(id, next = '') {
+    const p = byId(id),
+      same = (x) => C.nameKey(x.name) === C.nameKey(p.name),
+      at = 'data-i="' + id + '" data-next="' + next + '" ';
+    const list = [...people].sort((a, b) => same(b) - same(a));
+    modal(
+      t('Who is ', 'مين ') + named(p.name) + t('?', '؟'),
+      '<p>' +
+        t(
+          'Linking keeps one balance for this person across all your orders.',
+          'الربط بيخلي للشخص رصيد واحد في كل طلباتك.',
+        ) +
+        '</p><div class="contact-list">' +
+        each(list, (x) =>
+          button(
+            'linkContact',
+            named(x.name) + (same(x) ? ' <span class="tiny">' + t('Same name', 'نفس الاسم') + '</span>' : ''),
+            p.contact === x.id ? 'check' : '',
+            'btn full ' + (same(x) || p.contact === x.id ? 'outline' : 'light'),
+            at + 'data-key="' + x.id + '"',
+          ),
+        ) +
+        '</div>' +
+        button(
+          'newContact',
+          t('Save as a new contact', 'احفظ كجهة اتصال جديدة'),
+          'user-round-plus',
+          'btn ' + (list.some(same) ? 'light' : 'primary') + ' full',
+          at,
+        ) +
+        (p.contact
+          ? button(
+              'linkContact',
+              t('Unlink', 'فك الربط'),
+              '',
+              'btn simple full',
+              'data-i="' + id + '" data-key="" data-next=""',
             )
           : ''),
     );
@@ -2558,138 +3184,53 @@
   function review() {
     const c = C.calc(room);
     modalRev = room.rev;
-    const pending = room.people.filter((p) => p.id !== 0 && !p.counts.some(Boolean));
+    const none = room.people.filter((p) => p.id !== 0 && !p.counts.some(Boolean));
     modal(
-      t('Finalize this bill?', 'تثبيت الحساب؟'),
+      t('Approve these shares?', 'توافق على الأنصبة؟'),
       '<p>' +
         t(
-          'Everyone’s amount will be fixed and payment details will be visible.',
-          'كل مبلغ هيتثبت وبيانات الدفع هتظهر للمشاركين.',
+          'Everyone will see their final amount and how to pay you.',
+          'كل واحد هيشوف المبلغ النهائي وطريقة الدفع ليك.',
         ) +
         '</p>' +
         each(room.people, (p, i) =>
           row(named(p.name) + (i === 0 ? ' ' + hostTag() : ''), amt(c.people[i].total)),
         ) +
         row(t('Bill total', 'الإجمالي'), amt(c.total), 'grand') +
-        (pending.length
+        (none.length
           ? '<div class="note warning">' +
             icon('circle-alert') +
             '<div>' +
-            t('No items picked · ', 'لم يختاروا أي أصناف · ') +
-            each(pending, (p, i) => (i ? '، ' : '') + named(p.name)) +
+            t('No items · ', 'من غير أصناف · ') +
+            none.map((p) => named(p.name)).join(t(', ', '، ')) +
             '</div></div>'
           : '') +
-        button('lock', t('Finalize & collect', 'تثبيت وبدء التحصيل'), 'lock', 'btn primary full') +
-        button('close', t('Keep picking', 'العودة للاختيارات'), '', 'btn simple full'),
-    );
-  }
-  function paymentMenu(id) {
-    const p = byId(id),
-      q = C.calc(room).people.find((x) => x.id === id);
-    const amount = q.pending || q.payNow;
-    const data =
-      'data-i="' +
-      id +
-      '" data-state="' +
-      p.payment +
-      '" data-stamp="' +
-      (p.checkout?.at || 0) +
-      '" data-amount="' +
-      amount +
-      '"';
-    modal(
-      named(p.name),
-      '<div class="big-amt">' +
-        amt(amount || q.paid) +
-        '</div><p>' +
-        (amount
-          ? t(
-              'Check the exact amount in your account before confirming. A tap alone does not prove payment.',
-              'راجع المبلغ في حسابك قبل التأكيد. فتح الرابط وحده مش إثبات دفع.',
-            )
-          : q.paid
-            ? t(
-                'Undo removes the recorded payment in Sofra. No money will be returned.',
-                'التراجع بيلغي تسجيل الاستلام فقط. مش بيرجع أي فلوس.',
-              )
-            : t('Waiting for final amounts.', 'في انتظار التثبيت.')) +
-        '</p>' +
-        each(room.items, (it, j) =>
-          p.counts[j]
-            ? row(
-                (it.shared ? '' : p.counts[j] + ' × ') + named(it.name),
-                !room.locked && it.shared
-                  ? t('Later', 'لاحقًا')
-                  : price(room.locked ? q.lines[j] : Math.floor((it.amount * p.counts[j]) / it.qty)),
-              )
-            : '',
-        ) +
-        each(C.feeKeys, (k) => {
-          const value = room.locked ? q[k] : q.quote.fees[k];
-          return value ? row(fees()[k], price(value)) : '';
-        }) +
-        (q.paid ? row(t('Already received', 'تم استلام'), amt(q.paid)) : '') +
-        (room.locked ? row(t('Outstanding', 'المتبقي'), amt(q.balance), 'grand') : '') +
-        (amount
-          ? button(
-              'confirm',
-              t('Confirm received', 'تأكيد الاستلام') + ' · ' + plain(amount),
-              'check',
-              'btn primary full',
-              data,
-            )
-          : '') +
-        (p.payment !== 'due'
-          ? button(
-              'reset',
-              p.payment === 'reported' && q.paid
-                ? t('Reject latest report only', 'رفض آخر بلاغ فقط')
-                : q.paid
-                  ? t('Undo received payments', 'إلغاء تسجيل المدفوعات')
-                  : t('Mark unpaid', 'لم يدفع'),
-              'rotate-ccw',
-              'btn light full',
-              data,
-            )
-          : '') +
-        (p.checkout && !q.paid && p.payment === 'due'
-          ? button(
-              'releaseAsk',
-              t('Clear unpaid request', 'إلغاء طلب غير مدفوع'),
-              'rotate-ccw',
-              'btn light full',
-              data,
-            )
-          : '') +
-        (amount ? button('remind', t('Copy a reminder', 'انسخ تذكير'), 'copy', 'btn simple full', data) : ''),
+        button('lock', t('Approve and collect', 'وافق وابدأ التحصيل'), 'lock', 'btn primary full') +
+        button('close', t('Not yet', 'لسه'), '', 'btn simple full'),
     );
   }
   function summary() {
     const c = C.calc(room);
     const text =
       room.title +
-      ' · ' +
-      (room.locked ? t('Final', 'نهائي') : t('Estimate', 'مبدئي')) +
+      (room.app ? ' · ' + room.app : '') +
+      (room.locked ? '' : ' · ' + t('Estimate', 'مبدئي')) +
       '\n' +
       each(room.people, (p, i) => {
         const m = c.people[i];
+        const state = !i
+          ? t(' (Host)', ' (المنظم)')
+          : !room.locked || !m.total
+            ? ''
+            : m.balance > 0
+              ? t(' · Left ', ' · متبقي ') + plain(m.balance)
+              : ' ✓';
         return (
           '\n' +
           p.name +
           ' — EGP ' +
           plain(m.total) +
-          (i === 0
-            ? t(' (Host)', ' (المنظم)')
-            : p.payment === 'confirmed'
-              ? ' ✓'
-              : m.paid
-                ? t(' · Received ', ' · تم استلام ') +
-                  plain(m.paid) +
-                  t(' · Left ', ' · متبقي ') +
-                  plain(m.balance)
-                : m.balance
-                  ? t(' · Unpaid', ' · غير مدفوع')
-                  : '') +
+          state +
           '\n' +
           each(room.items, (it, j) =>
             p.counts[j]
@@ -2708,14 +3249,13 @@
       t('Total', 'الإجمالي') +
       ' · EGP ' +
       plain(c.total) +
-      (!room.locked && c.left ? '\n' + t('Unassigned portions', 'وحدات غير موزعة') + ' · ' + c.left : '') +
       (room.locked && room.pay && !demo ? '\nInstaPay · ' + room.pay : '');
     modal(
-      t('Bill summary', 'ملخص الفاتورة'),
+      t('Summary', 'الملخص'),
       '<textarea readonly rows="12" id="summaryText" aria-label="Summary" dir="auto">' +
         esc(text) +
         '</textarea>' +
-        button('copySummary', t('Copy summary', 'نسخ الملخص'), 'copy', 'btn primary full'),
+        button('copySummary', t('Copy', 'نسخ'), 'copy', 'btn primary full'),
     );
   }
   async function copy(text) {
@@ -2754,7 +3294,7 @@
     }
   }
   async function post(d) {
-    d.edition = room.edition;
+    d.edition ??= room.edition;
     if (demo) {
       C.act(demo, myId(), d, 'sample');
       return C.project(demo, myId());
@@ -2764,40 +3304,43 @@
   async function update(d) {
     const id = ++epoch;
     const r = await post(d);
-    if (id !== epoch) return;
+    if (id !== epoch) return null;
     close();
     offline = false;
     if (r.deleted) {
       gotoPath('/');
       await route();
-      return;
+      return null;
     }
-    if (d.action === 'join' || d.action === 'lock' || d.action === 'unlock') {
+    if (['join', 'lock', 'unlock', 'collect'].includes(d.action)) {
       payFilter = 'all';
       window.scrollTo(0, 0);
     }
-    if (d.action === 'opened' || d.action === 'release') window.scrollTo(0, 0);
-    if (d.action === 'add') activeId = demo ? r.people.at(-1).id : 0;
-    if (d.action === 'ready' && activeId !== r.me) activeId = r.me;
     openRoom(r);
-    if (d.action === 'add' || d.action === 'renew') {
-      window.scrollTo(0, 0);
-      if (!demo) inviteModal();
-    }
+    return r;
   }
   async function refresh(force = false) {
-    if (demo || current !== 'room' || (!force && (dialog.open || busy || document.hidden)) || room.invite)
-      return;
+    if (demo || current !== 'room' || (!force && (dialog.open || busy || document.hidden))) return;
     const token = epoch,
       r = room;
     try {
-      const fresh = await request('/api/bills/' + r.code);
+      const fresh = await request(
+        '/api/bills/' + r.code + (force || r.invite || !r.tick ? '' : '?tick=' + r.tick),
+      );
       if (token !== epoch || r !== room || current !== 'room' || (!force && (dialog.open || busy))) return;
-      if (fresh.rev !== room.rev || offline || force) {
+      if (offline) {
         offline = false;
-        if (!room.locked && fresh.locked) window.scrollTo(0, 0);
-        openRoom(fresh);
+        if ($('#conn')) $('#conn').hidden = true;
       }
+      if (fresh.same || (r.invite && fresh.invite && fresh.locked === r.locked && fresh.stage === r.stage))
+        return;
+      if (!force && fresh.stage === 'order' && r.stage === 'order' && !r.invite) {
+        room = fresh;
+        orderPage(true);
+        return;
+      }
+      if (room.locked !== fresh.locked) window.scrollTo(0, 0);
+      openRoom(fresh);
     } catch (e) {
       if (token !== epoch || r !== room || current !== 'room') return;
       if (['missing', 'access', 'expired'].includes(e.message)) {
@@ -2810,7 +3353,25 @@
       }
     }
   }
-  setInterval(() => refresh(), 2800);
+  // Ask often while people are choosing, less while collecting or idle.
+  let lastTouch = Date.now(),
+    wasClosed = false;
+  for (const name of ['pointerdown', 'keydown'])
+    document.addEventListener(name, () => (lastTouch = Date.now()), { passive: true });
+  (function poll() {
+    const idle = Date.now() - lastTouch > 120000;
+    setTimeout(
+      async () => {
+        if (current === 'room' && room?.stage === 'order' && !room.invite && C.closed(room) !== wasClosed) {
+          wasClosed = !wasClosed;
+          orderPage(true);
+        }
+        await refresh();
+        poll();
+      },
+      idle ? 15000 : room?.locked ? 10000 : 4000,
+    );
+  })();
   window.addEventListener('pageshow', (e) => {
     if (e.persisted) refresh(true);
   });
@@ -2818,17 +3379,9 @@
     if (document.hidden) return;
     if (current === 'home' && signed && !dialog.open && !busy) {
       const id = epoch;
-      request('/api/home')
-        .then((h) => {
-          if (id !== epoch || current !== 'home' || dialog.open || busy) return;
-          if (!h.signed) {
-            route();
-            return;
-          }
-          if (h.inbox?.code !== inbox?.code) {
-            inbox = h.inbox || null;
-            homePage();
-          }
+      loadHome()
+        .then(() => {
+          if (id === epoch && current === 'home' && !dialog.open && !busy) render();
         })
         .catch(() => {});
     } else refresh();
@@ -2849,6 +3402,10 @@
     }
   });
   document.addEventListener('input', (e) => {
+    if (e.target.dataset.dish) {
+      dish[e.target.dataset.dish] = e.target.value;
+      if (e.target.dataset.dish === 'name') $('#estimate').innerHTML = estimates();
+    }
     const key = e.target.dataset.field;
     if (key && current === 'create') {
       if (
@@ -2868,6 +3425,12 @@
     if (e.target.id === 'receiptText') parseHint();
   });
   document.addEventListener('change', (e) => {
+    if (e.target.id === 'dishFor') dish.person = Number(e.target.value);
+    if (e.target.dataset.who && e.target.value) {
+      const b = document.createElement('button');
+      Object.assign(b.dataset, { do: 'delta', i: e.target.dataset.who, d: '1', p: e.target.value });
+      tap(b);
+    }
     if (e.target.id === 'viewAs' && demo) {
       activeId = Number(e.target.value);
       openRoom(C.project(demo, activeId));
@@ -2876,7 +3439,12 @@
   });
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' || e.isComposing) return;
-    const actions = { newName: dialog.open ? 'addPerson' : 'join' };
+    if (e.target.dataset.dish) {
+      e.preventDefault();
+      $('[data-do=saveDish]').click();
+      return;
+    }
+    const actions = { newName: dialog.open ? 'addPerson' : 'join', payAmount: 'savePayment' };
     if (actions[e.target.id]) {
       e.preventDefault();
       document.querySelector('[data-do="' + actions[e.target.id] + '"]')?.click();
@@ -2885,9 +3453,29 @@
       $('[data-do=addItem]').click();
     }
   });
+  const moneyOf = (id) => C.calc(room).people.find((p) => p.id === id);
+  async function savePayment(id, amount, kind, key) {
+    await update({ action: 'pay', id, amount, kind, key });
+    notify(t('Payment recorded', 'تم تسجيل الدفع'));
+  }
+  async function settleExtra(action, id) {
+    if (action === 'keep' && !byId(id).contact) {
+      await loadHome();
+      return contactForm(id, action);
+    }
+    await update({ action, id, key: C.freshId(), balance: moneyOf(id).balance });
+    notify(
+      {
+        use: t('Credit used', 'تم استخدام الرصيد'),
+        keep: t('Saved as credit', 'اتحفظ كرصيد'),
+        return: t('Recorded as returned', 'اتسجل إنه رجع'),
+      }[action],
+    );
+  }
   async function handle(b) {
     const action = b.dataset.do,
-      i = Number(b.dataset.i);
+      i = Number(b.dataset.i),
+      key = b.dataset.key;
     switch (action) {
       case 'close':
         close();
@@ -2906,38 +3494,179 @@
         help();
         return;
       case 'filter':
-        filter = b.dataset.key;
+        filter = key;
         homePage();
         return;
       case 'open':
-        gotoPath('/#b=' + b.dataset.key);
+        gotoPath('/#b=' + key);
         return route();
-      case 'manual':
-        startEditor();
-        return;
-      case 'sampleNew':
-        startEditor();
-        textReview(sampleText());
-        return;
       case 'demo':
         if (location.hash) gotoPath('/');
         invite = '';
         startDemo();
         return;
+      // Contacts
+      case 'contactMenu':
+        contactMenu(key);
+        return;
+      case 'renameContact':
+        await request('/api/contacts', { id: key, name: $('#contactName').value });
+        await loadHome();
+        close();
+        homePage();
+        return;
+      case 'remindContact': {
+        const p = people.find((x) => x.id === key);
+        return copy(
+          t('Hi ', 'أهلاً ') +
+            p.name +
+            t(', here’s what’s left between us:', '، ده المتبقي بينا:') +
+            each(p.rounds, (x) => '\n• ' + x.title + ' (' + dateLabel(x.created) + '): ' + plain(x.balance)) +
+            '\n' +
+            t('Total: EGP ', 'الإجمالي: ') +
+            plain(p.owes) +
+            t('. Thank you!', ' جنيه. شكراً!'),
+        );
+      }
+      case 'contactAsk':
+        await loadHome();
+        contactForm(i);
+        return;
+      case 'newContact':
+      case 'linkContact': {
+        const next = b.dataset.next;
+        let contact = key;
+        if (action === 'newContact') {
+          const made = await request('/api/contacts', { name: byId(i).name });
+          people.push({ ...made, owes: 0, credit: 0, rounds: [] });
+          contact = made.id;
+        }
+        const r = await update({ action: 'contact', id: i, contact });
+        if (r && next) return settleExtra(next, i);
+        return;
+      }
+      // Order rounds
+      case 'newRound':
+        roundForm();
+        return;
+      case 'createRound':
+        return createRound();
+      case 'info':
+        roundForm(true);
+        return;
+      case 'saveInfo':
+        return update({
+          action: 'info',
+          rev: modalRev,
+          title: $('#rTitle').value,
+          app: $('#rApp').value,
+          pay: $('#rPay').value,
+        });
+      case 'saveDish': {
+        const person = isHost() ? Number($('#dishFor')?.value ?? myId()) : myId();
+        const d = { action: 'order', id: person, key: dish.key, qty: Number(C.digits(dish.qty)) };
+        for (const k of ['name', 'note', 'backup']) d[k] = dish[k];
+        C.need(C.clean(d.name) && Number.isInteger(d.qty) && d.qty > 0, 'dish');
+        const r = await post(d);
+        epoch++;
+        dish = { ...newDish(), person };
+        openRoom(r);
+        notify(t('Saved', 'اتحفظ'));
+        return;
+      }
+      case 'newDish':
+        dish = newDish();
+        orderPage();
+        return;
+      case 'editDish': {
+        const o = room.orders.find((x) => x.id === key);
+        if (!o) return;
+        dish = { ...o, qty: String(o.qty), key: o.id };
+        orderPage();
+        $('#dishForm').scrollIntoView({ block: 'start' });
+        return;
+      }
+      case 'sameDish': {
+        const o = room.orders.find((x) => x.id === key);
+        if (!o) return;
+        await update({
+          action: 'order',
+          key: C.freshId(),
+          name: o.name,
+          qty: 1,
+          note: o.note,
+          backup: o.backup,
+        });
+        notify(t('Added to your order', 'اتضاف لطلبك'));
+        return;
+      }
+      case 'dropDish':
+        if (dish.key === key) dish = newDish();
+        return update({ action: 'unorder', key });
+      case 'orderFor':
+        close();
+        dish = { ...newDish(), person: i };
+        orderPage();
+        $('#dishForm').scrollIntoView({ block: 'start' });
+        return;
+      case 'copyList':
+        return copy(combinedText());
+      case 'closeNow':
+        return update({ action: 'closes', now: true });
+      case 'reopen':
+        modal(
+          t('Reopen ordering', 'افتح الطلب تاني'),
+          field(t('Close ordering', 'قفل الطلب'), deadlineSelect()) +
+            button('reopenNow', t('Reopen', 'افتح'), 'lock-open', 'btn primary full'),
+        );
+        return;
+      case 'reopenNow':
+        return update({ action: 'closes', closes: chosenDeadline() });
+      case 'checkout':
+        if (!C.closed(room)) room = await post({ action: 'closes', now: true });
+        startEditor('checkout');
+        if (!demo) scanMenu();
+        return;
+      case 'assign': {
+        const item = $('#pick-' + CSS.escape(key)).value;
+        C.need(item !== '', 'unmatched');
+        return update({ action, rev: room.rev, order: key, item: Number(item) });
+      }
+      case 'gone':
+        return update({ action, rev: room.rev, order: key });
+      case 'shareLine':
+        return update({ action: 'share', rev: room.rev, item: i });
+      case 'collectAsk':
+        modalRev = room.rev;
+        modal(
+          t('Back to ordering?', 'ترجع لجمع الطلبات؟'),
+          '<p>' +
+            t(
+              'The prices and matches you entered are cleared. Orders and payments stay.',
+              'الأسعار والمطابقة هتتمسح. الطلبات والمدفوعات هتفضل.',
+            ) +
+            '</p>' +
+            button('collect', t('Back to ordering', 'ارجع لجمع الطلبات'), 'rotate-ccw', 'btn primary full'),
+        );
+        return;
+      case 'collect':
+        return update({ action, rev: modalRev });
+      // Entering prices
+      case 'newBill':
+        startEditor();
+        scanMenu();
+        return;
       case 'back':
         if (draft.edit) {
           openRoom(room);
-          refresh();
           window.scrollTo(0, 0);
-        } else {
-          gotoPath('/');
-          await route();
+          return refresh(true);
         }
-        return;
+        gotoPath('/');
+        return route();
       case 'edit':
-        if (room.people.some(C.reserved)) throw Error('submitted');
         close();
-        startEditor(true);
+        startEditor('edit');
         return;
       case 'paste':
         textReview();
@@ -2949,7 +3678,6 @@
       case 'applyText':
         useText();
         return;
-      case 'scanNew':
       case 'scan':
         close();
         scanMenu();
@@ -2968,42 +3696,6 @@
       case 'useChat':
         adoptReceipt(SofraImport.parse($('#chatText').value, C), 'chat');
         return;
-      case 'checkInbox': {
-        const h = await request('/api/home');
-        inbox = h.inbox || null;
-        if (!inbox) {
-          $('#modal .error').textContent = t(
-            'No draft yet. Send your receipt in ChatGPT or paste a result here.',
-            'مفيش مسودة لسه. ابعت الفاتورة في ChatGPT أو الصق النتيجة هنا.',
-          );
-          return;
-        }
-        adoptReceipt(inbox.receipt, 'chat', inbox.code);
-        return;
-      }
-      case 'reviewInbox':
-        if (inbox) adoptReceipt(inbox.receipt, 'chat', inbox.code);
-        return;
-      case 'discardAsk':
-        modal(
-          t('Dismiss draft?', 'إزالة المسودة؟'),
-          '<p>' +
-            t(
-              'Only this receipt draft will be removed. Saved bills stay as they are.',
-              'هيتم حذف المسودة دي بس. الفواتير المحفوظة هتفضل زي ما هي.',
-            ) +
-            '</p>' +
-            button('discardChat', t('Dismiss draft', 'إزالة المسودة'), 'trash-2', 'btn light full'),
-        );
-        return;
-      case 'discardChat':
-        if (inbox) {
-          await request('/api/dismiss', { code: inbox.code });
-          inbox = null;
-        }
-        close();
-        homePage();
-        return;
       case 'turnImage':
         turns = (turns + 3) % 4;
         readPhoto();
@@ -3015,7 +3707,7 @@
           ...scanReport,
           other: scanReport.chosen,
           chosen: alt,
-          rows: alt.d.items.map((_, i) => i),
+          rows: alt.d.items.map((_, n) => n),
         };
         textReview(alt.text, true, alt.raw);
         return;
@@ -3045,117 +3737,82 @@
         if (draft.items[i].shared) notify(helpSplit());
         return;
       case 'mode':
-        draft.mode = b.dataset.key;
+        draft.mode = key;
         editor();
         return;
       case 'save':
       case 'acceptTotal':
         return saveBill(action === 'acceptTotal');
+      // Links
       case 'share':
         inviteModal();
+        return;
+      case 'seat':
+        if (await update({ action, id: i })) inviteModal();
         return;
       case 'seatCopy':
         return copy(fullLink(byId(i)));
       case 'seatSend':
+      case 'native': {
+        const p = action === 'seatSend' ? byId(i) : null;
         try {
           await navigator.share({
             title: room.title,
-            text: room.title + ' · ' + byId(i).name,
-            url: fullLink(byId(i)),
+            text: room.title + (p ? ' · ' + p.name : ''),
+            url: fullLink(p),
           });
         } catch (e) {
-          if (e.name !== 'AbortError') await copy(fullLink(byId(i)));
+          if (e.name !== 'AbortError') await copy(fullLink(p));
         }
         return;
-      case 'renewPrompt':
-        modalRev = room.rev;
-        return modal(
-          t('Replace all invitations?', 'تجديد كل الدعوات؟'),
-          '<p>' +
-            t(
-              'All previous links will stop working. Send the new links to guests who still need access. Their picks and payments stay saved.',
-              'كل الروابط القديمة هتتوقف. ابعت الروابط الجديدة للمشاركين. كل الاختيارات والمدفوعات محفوظة.',
-            ) +
-            '</p>' +
-            button('renew', t('Create new links', 'إنشاء روابط جديدة'), 'refresh-cw', 'btn primary full') +
-            button('close', t('Cancel', 'إلغاء'), 'x', 'btn light full'),
-        );
-      case 'renew':
-        return update({ action, rev: modalRev });
-      case 'paymentFilter':
-        payFilter = b.dataset.key;
-        roomPage();
-        return;
-      case 'remind': {
-        const p = byId(i),
-          amount = Number(b.dataset.amount);
-        const text =
-          t('Hi ', 'أهلاً ') +
-          p.name +
-          t(', your share of ', '، نصيبك من ') +
-          room.title +
-          t(' is EGP ', ' هو ') +
-          plain(amount) +
-          t('. Please send it when you can. Thank you!', ' جنيه. من فضلك ابعته لما تقدر. شكراً!') +
-          (room.pay && !demo ? '\nInstaPay · ' + room.pay : '') +
-          (p.seat && room.expires > Date.now() ? '\n' + fullLink(p) : '');
-        return copy(text);
       }
       case 'copy':
         return copy(fullLink());
-      case 'copyAddress':
-        return copy(room.pay);
-      case 'copyAmount':
-        return copy(plain(C.calc(room).people.find((p) => p.id === myId()).payNow));
-      case 'native':
-        try {
-          await navigator.share({ title: room.title, text: room.title, url: fullLink() });
-        } catch (e) {
-          if (e.name !== 'AbortError') await copy(fullLink());
-        }
+      case 'extend':
+      case 'renew':
+        if (await update({ action, rev: modalRev })) inviteModal();
         return;
-      case 'summary':
-        summary();
+      case 'renewPrompt':
+        modalRev = room.rev;
+        modal(
+          t('Replace the group link?', 'تغيّر رابط المجموعة؟'),
+          '<p>' +
+            t(
+              'The old group link stops working, including for people who joined with it. Personal links keep working.',
+              'رابط المجموعة القديم هيقف، حتى للي انضموا بيه. الروابط الشخصية هتفضل شغالة.',
+            ) +
+            '</p>' +
+            button('renew', t('Create a new link', 'اعمل رابط جديد'), 'refresh-cw', 'btn primary full') +
+            button('close', t('Cancel', 'إلغاء'), 'x', 'btn light full'),
+        );
         return;
-      case 'copySummary':
-        return copy($('#summaryText').value);
+      // People and picks
       case 'manage':
         manage();
         return;
       case 'add':
-        modal(
-          t('Add a colleague', 'إضافة زميل'),
-          '<p>' +
-            t(
-              'Create a personal link so your colleague can go straight to their own items.',
-              'اكتب اسم زميلك عشان يفتح اللينك الشخصي ويختار على طول.',
-            ) +
-            '</p>' +
-            personForm(false),
-        );
+        modal(t('Add a person', 'أضف شخص'), personForm(false));
         return;
       case 'join':
-      case 'addPerson':
-        return update({
-          action: action === 'join' ? 'join' : 'add',
-          name: $('#newName').value,
-          color: (room.invite ? room.count : room.people.length) % 6,
-        });
-      case 'delta':
+        return update({ action, name: $('#newName').value, color: room.count % 6 });
+      case 'addPerson': {
+        const name = C.clean($('#newName').value),
+          known = people.find((p) => p.name === name);
+        const r = await update({ action: 'add', name, color: room.people.length % 6 });
+        if (r && known && !demo && !r.people.some((p) => p.contact === known.id))
+          await update({ action: 'contact', id: r.people.at(-1).id, contact: known.id });
+        return;
+      }
+      case 'delta': {
+        const who = b.dataset.p === undefined ? activeId : Number(b.dataset.p);
         return update({
           action: 'change',
-          id: activeId,
+          id: who,
           item: i,
           delta: Number(b.dataset.d),
-          previous: byId(activeId).counts[i],
+          previous: byId(who).counts[i],
         });
-      case 'ready':
-        return update({
-          action: 'ready',
-          id: activeId,
-          value: !byId(activeId).ready,
-          previous: JSON.stringify(byId(activeId).counts),
-        });
+      }
       case 'self':
         activeId = myId();
         roomPage();
@@ -3174,18 +3831,9 @@
           t('Remove this person?', 'حذف الشخص؟'),
           '<p>' +
             named(byId(i).name) +
-            t(
-              ' will lose their selections. The food will be available to pick again.',
-              ' هيفقد اختياراته. الأصناف هتبقى متاحة للاختيار من جديد.',
-            ) +
+            t(' and their items will be removed.', ' وطلباته هيتحذفوا.') +
             '</p>' +
-            button(
-              'remove',
-              t('Remove person', 'حذف الشخص'),
-              'trash-2',
-              'btn red full',
-              'data-i="' + i + '"',
-            ),
+            button('remove', t('Remove', 'حذف'), 'trash-2', 'btn red full', 'data-i="' + i + '"'),
         );
         return;
       case 'remove':
@@ -3200,15 +3848,14 @@
       case 'unlock':
       case 'delete':
         return update({ action, rev: modalRev });
+      case 'archive':
+        return update({ action, value: !room.archived });
       case 'deletePrompt':
         modalRev = room.rev;
         modal(
-          t('Delete this bill?', 'حذف الفاتورة؟'),
+          t('Delete this?', 'تحذفه؟'),
           '<p>' +
-            t(
-              'Permanently remove this bill and all its payment records from the server for everyone.',
-              'الحذف نهائي لكل المشاركين ويشمل سجلات الدفع.',
-            ) +
+            t('It’s removed for everyone and can’t be undone.', 'هيتحذف عند الكل ومينفعش يرجع.') +
             '</p>' +
             button('delete', t('Delete permanently', 'حذف نهائي'), 'trash-2', 'btn red full') +
             button('close', t('Cancel', 'إلغاء'), '', 'btn light full'),
@@ -3217,107 +3864,131 @@
       case 'unlockPrompt':
         modalRev = room.rev;
         modal(
-          t('Reopen the bill?', 'فتح الفاتورة للتعديل؟'),
+          t('Correct the bill?', 'تصحّح الفاتورة؟'),
           '<p>' +
             t(
-              'Amounts can change again. Make sure nobody has already sent a payment.',
-              'المبالغ ممكن تتغيّر. تأكد إن محدش حوّل فلوس بالفعل.',
+              'Recorded payments stay. After you approve again, each balance follows the new prices.',
+              'المدفوعات المسجلة هتفضل. بعد ما توافق تاني، المتبقي هيتحسب بالأسعار الجديدة.',
             ) +
             '</p>' +
-            button('unlock', t('Reopen bill', 'افتح الفاتورة'), 'lock-open', 'btn primary full'),
+            button('unlock', t('Reopen it', 'افتحها'), 'lock-open', 'btn primary full'),
         );
         return;
-      case 'openPay':
-        return sendAndOpen(b);
-      case 'releaseAsk':
-        return modal(
-          t('Cancel unpaid request?', 'إلغاء الطلب غير المدفوع؟'),
-          '<p>' +
-            t(
-              'Only continue if no transfer was made. This clears the InstaPay tap and keeps your item choices.',
-              'كمّل بس لو مفيش تحويل حصل. هيتلغي تسجيل فتح إنستاباي والاختيارات هتفضل محفوظة.',
-            ) +
+      case 'summary':
+        summary();
+        return;
+      case 'copySummary':
+        return copy($('#summaryText').value);
+      // Money
+      case 'paymentFilter':
+        payFilter = key;
+        roomPage();
+        return;
+      case 'copyAddress':
+        return copy(room.pay);
+      case 'copyAmount':
+        return copy(plain(moneyOf(myId()).balance));
+      case 'payForm':
+        payForm(i);
+        return;
+      case 'payKind':
+        payKind = key;
+        document.querySelectorAll('[data-do=payKind]').forEach((x) => {
+          x.classList.toggle('active', x.dataset.key === key);
+          x.setAttribute('aria-pressed', x.dataset.key === key);
+        });
+        return;
+      case 'savePayment': {
+        const amount = C.money($('#payAmount').value);
+        C.need(amount, 'amount');
+        return savePayment(i, amount, payKind, payKey);
+      }
+      case 'cashNow':
+        return savePayment(i, moneyOf(i).balance, 'cash', C.freshId());
+      case 'giveBack':
+        return settleExtra('return', i);
+      case 'keepCredit':
+        return settleExtra('keep', i);
+      case 'useCredit':
+        return settleExtra('use', i);
+      case 'voidAsk': {
+        const e = room.payments.find((x) => x.id === key);
+        modal(
+          t('Cancel this entry?', 'تلغي التسجيل؟'),
+          row(named(byId(e.person).name) + ' · ' + KIND()[e.kind], amt(e.amount)) +
+            '<p>' +
+            t('It stays in the list, marked as cancelled.', 'هيفضل في القايمة ومكتوب عليه ملغي.') +
             '</p>' +
             button(
-              'release',
-              t('No money sent · Clear', 'لم يتم التحويل · إلغاء'),
-              'rotate-ccw',
-              'btn light full',
-              'data-i="' + i + '" data-stamp="' + byId(i).checkout.at + '"',
+              'void',
+              t('Cancel entry', 'إلغاء التسجيل'),
+              'x',
+              'btn red full',
+              'data-key="' + key + '"',
             ) +
-            button('close', t('Keep request', 'احتفظ بالطلب'), 'check', 'btn primary full'),
-        );
-      case 'release':
-        return update({ action, id: i, stamp: Number(b.dataset.stamp) });
-      case 'report':
-        modal(
-          t('Report a payment?', 'تسجيل الدفع؟'),
-          '<p>' +
-            t(
-              'Only continue if you already paid. This button does not send money.',
-              'كمّل بس لو دفعت بالفعل. الزر ده مش بيحول فلوس.',
-            ) +
-            '</p>' +
-            button('sent', t('Yes, I paid', 'أيوه دفعت'), 'check', 'btn primary full'),
+            button('close', t('Keep it', 'سيبه'), '', 'btn light full'),
         );
         return;
-      case 'sent':
-        return update({
-          action: 'report',
-          previous: byId(myId()).payment,
-          stamp: byId(myId()).checkout?.at || 0,
-        });
-      case 'paidMenu':
-        paymentMenu(i);
-        return;
-      case 'confirm':
-      case 'reset':
-        return update({
-          action,
-          id: i,
-          previous: b.dataset.state,
-          amount: Number(b.dataset.amount),
-          stamp: Number(b.dataset.stamp),
-        });
+      }
+      case 'void':
+        return update({ action, key });
+      case 'remind': {
+        const p = byId(i);
+        return copy(
+          t('Hi ', 'أهلاً ') +
+            p.name +
+            t(', you have EGP ', '، المتبقي عليك من ') +
+            (ar ? room.title + ' هو ' : '') +
+            plain(moneyOf(i).balance) +
+            (ar ? ' جنيه. شكراً!' : ' left for ' + room.title + '. Thank you!') +
+            (room.pay && !demo ? '\nInstaPay · ' + room.pay : '') +
+            (p.seat && room.expires > Date.now() ? '\n' + fullLink(p) : ''),
+        );
+      }
     }
   }
-  document.addEventListener('click', async (e) => {
-    const b = e.target.closest('button[data-do]');
-    if (!b || b.disabled) return;
+  const twin = (b) =>
+    'button[data-do=delta]' +
+    ['i', 'd', 'p'].map((k) => (b.dataset[k] ? '[data-' + k + '="' + b.dataset[k] + '"]' : '')).join('');
+  async function tap(b) {
     if (busy) {
-      if (b.dataset.do === 'openPay')
-        notify(
-          t('Saving the last selection. Tap again in a moment.', 'بنحفظ آخر اختيار. اضغط تاني بعد لحظة.'),
-        );
+      // Quick taps on + and − wait their turn instead of being lost.
+      if (b.dataset.do === 'delta' && queued.length < 20) queued.push(twin(b));
       return;
     }
     busy = true;
+    b.setAttribute('aria-busy', 'true');
+    let failed = false;
     try {
       await handle(b);
     } catch (err) {
-      if (
-        ['changed', 'taken', 'locked', 'joined', 'hasPaid', 'submitted', 'checkTransfer'].includes(
-          err.message,
-        ) &&
-        current === 'room'
-      ) {
+      failed = true;
+      if (current === 'room' && ['changed', 'taken', 'locked', 'joined', 'closed'].includes(err.message)) {
         close();
         await refresh(true);
       }
-      if (err.message === 'changed' && current === 'create' && draft.edit) {
-        const fresh = await request('/api/bills/' + room.code);
-        room = fresh;
-        if (!fresh.locked && fresh.edition === draft.edition) draft.rev = fresh.rev;
-        else {
-          openRoom(fresh);
-          notify(translated('changed'), true);
-          return;
+      if (err.message === 'changed' && current === 'create' && draft.edit && !demo) {
+        const fresh = await request('/api/bills/' + room.code).catch(() => null);
+        if (fresh) {
+          room = fresh;
+          draft.rev = fresh.rev;
+          // Typed prices are kept unless the bill itself moved on.
+          if (fresh.locked || (draft.edit === 'edit' && fresh.edition !== draft.edition)) openRoom(fresh);
         }
       }
       displayError(err);
     } finally {
+      b.removeAttribute('aria-busy');
       busy = false;
+      if (failed) queued = [];
+      const next = queued.length && $(queued.shift());
+      if (next && !next.disabled) tap(next);
+      else queued = [];
     }
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-do]');
+    if (b && !b.disabled) tap(b);
   });
   route();
 })();
